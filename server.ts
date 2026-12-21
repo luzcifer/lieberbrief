@@ -7,45 +7,79 @@ import { createServer as createViteServer } from 'vite';
 import {
   DEFAULT_DESIGN,
   UPLOADS_DIR,
+  countUsers,
   createNotification,
   createSession,
-  db,
+  createUser,
+  dbAll,
+  dbExec,
+  dbGet,
   deleteSession,
   deleteSetting,
-  getPasswordSource,
+  enableUserTotp,
+  findUserByUsernameOrEmail,
+  getDatabaseStatus,
   getPhotosByIds,
-  getPreferredTheme,
   getRawLetterById,
+  getRawLetterByIdForUser,
   getRawLetterByToken,
   getRepliesForLetter,
-  getSetting,
+  getSessionUser,
+  getUserById,
   hashSecret,
-  isValidSession,
-  listLetters,
-  listNotifications,
+  initDatabase,
+  isRegistrationOpen,
+  listLettersForUser,
+  listNotificationsForUser,
+  listUsers,
   mapLetterRow,
   mapPhotoRow,
+  mapUserRow,
   parseDesign,
   pruneExpiredSessions,
+  recordUserTotpStep,
   setSetting,
-  verifyMailboxPassword,
+  syncMariaDbToSqliteBackup,
+  updateUserProfile,
   verifySecret,
+  type RawPhotoRow,
+  type RawUserRow,
 } from './server/db.ts';
 import { generateLovePoem } from './server/gemini.ts';
 import {
   buildLetterEmailHtml,
   buildOpenNotificationEmailHtml,
   buildPartnerReplyEmailHtml,
+  getGmailSenderNotice,
   getSmtpConfig,
   sendMail,
 } from './server/mailer.ts';
+import {
+  buildOtpAuthUri,
+  formatManualSecret,
+  generateBase32Secret,
+  generateQrCodeDataUrl,
+  verifyTotpCode,
+} from './server/totp.ts';
 import type {
   LetterDesign,
   LetterStatus,
   PublicEnvelopePreview,
   PublicOpenedLetter,
   ThemeId,
+  TwoFactorSetupPayload,
 } from './src/types.ts';
+
+interface AuthedRequest extends Request {
+  user?: RawUserRow;
+}
+
+interface PendingTwoFactorChallenge {
+  type: 'setup' | 'login';
+  userId: string;
+  expiresAt: number;
+  attempts: number;
+}
 
 const PORT = Number(process.env.PORT || '3000');
 const isProd = process.env.NODE_ENV === 'production';
@@ -54,19 +88,82 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '16mb' }));
 
+// Short-lived in-memory store for mandatory 2FA setup & login challenges (10 min TTL)
+const pending2fa = new Map<string, PendingTwoFactorChallenge>();
+
+// Simple in-memory rate limiter for auth endpoints (per IP, 15 min window)
+const authAttempts = new Map<string, { count: number; resetAt: number }>();
+
+function checkAuthRateLimit(req: Request, maxAttempts = 20): boolean {
+  const key = req.ip || 'unknown';
+  const now = Date.now();
+  const entry = authAttempts.get(key);
+  if (!entry || entry.resetAt < now) {
+    authAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= maxAttempts;
+}
+
+function prunePendingChallenges(): void {
+  const now = Date.now();
+  for (const [token, challenge] of pending2fa.entries()) {
+    if (challenge.expiresAt < now) {
+      pending2fa.delete(token);
+    }
+  }
+  for (const [key, entry] of authAttempts.entries()) {
+    if (entry.resetAt < now) {
+      authAttempts.delete(key);
+    }
+  }
+}
+
+async function create2faSetupPayload(user: RawUserRow): Promise<TwoFactorSetupPayload> {
+  const setupToken = crypto.randomBytes(24).toString('hex');
+  pending2fa.set(setupToken, {
+    type: 'setup',
+    userId: user.id,
+    expiresAt: Date.now() + 10 * 60 * 1000,
+    attempts: 0,
+  });
+
+  const otpauth = buildOtpAuthUri(user.username, user.totp_secret, 'Liebespost');
+  const qrCodeDataUrl = await generateQrCodeDataUrl(otpauth);
+  return {
+    setupToken,
+    qrCodeDataUrl,
+    manualKey: formatManualSecret(user.totp_secret),
+    username: user.username,
+    displayName: user.display_name,
+  };
+}
+
 function extractBearerToken(req: Request): string | undefined {
   const auth = req.headers.authorization;
   if (!auth || !auth.startsWith('Bearer ')) return undefined;
   return auth.slice('Bearer '.length).trim() || undefined;
 }
 
-function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  const token = extractBearerToken(req);
-  if (!isValidSession(token)) {
-    res.status(401).json({ error: 'Bitte melde dich zuerst im Postkasten an.' });
-    return;
+async function requireAuth(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const token = extractBearerToken(req);
+    const user = await getSessionUser(token);
+    if (!user) {
+      res.status(401).json({ error: 'Bitte melde dich zuerst mit 2FA im Postkasten an.' });
+      return;
+    }
+    req.user = user;
+    next();
+  } catch (err) {
+    console.error('Auth-Prüfung fehlgeschlagen:', err);
+    res.status(500).json({ error: 'Sitzungsprüfung fehlgeschlagen.' });
   }
-  next();
 }
 
 function getBaseUrl(req?: Request): string {
@@ -75,8 +172,14 @@ function getBaseUrl(req?: Request): string {
     return configured.replace(/\/+$/, '');
   }
   if (req) {
-    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0] || req.protocol || 'http';
-    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0] || req.get('host') || `localhost:${PORT}`;
+    const proto =
+      (req.headers['x-forwarded-proto'] as string)?.split(',')[0] ||
+      req.protocol ||
+      'http';
+    const host =
+      (req.headers['x-forwarded-host'] as string)?.split(',')[0] ||
+      req.get('host') ||
+      `localhost:${PORT}`;
     return `${proto}://${host}`;
   }
   return `http://localhost:${PORT}`;
@@ -92,6 +195,10 @@ function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function isValidUsername(value: string): boolean {
+  return /^[a-zA-Z0-9._-]{3,32}$/.test(value);
+}
+
 function parseOptionalIsoDate(value: unknown): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const parsed = new Date(value.trim());
@@ -100,7 +207,10 @@ function parseOptionalIsoDate(value: unknown): string | null {
 }
 
 function sanitizeDesign(input: unknown): LetterDesign {
-  const raw = typeof input === 'object' && input !== null ? (input as Partial<LetterDesign>) : {};
+  const raw =
+    typeof input === 'object' && input !== null
+      ? (input as Partial<LetterDesign>)
+      : {};
   const validThemes: ThemeId[] = ['atelier', 'nacht', 'editorial'];
   const themeId = validThemes.includes(raw.themeId as ThemeId)
     ? (raw.themeId as ThemeId)
@@ -141,7 +251,9 @@ function sanitizeDesign(input: unknown): LetterDesign {
     sealMotifId: sanitizeString(raw.sealMotifId, 40) || DEFAULT_DESIGN.sealMotifId,
     sealInitials: sanitizeString(raw.sealInitials, 6) || DEFAULT_DESIGN.sealInitials,
     fontStyle:
-      raw.fontStyle === 'italic' || raw.fontStyle === 'sans'
+      raw.fontStyle === 'italic' ||
+      raw.fontStyle === 'sans' ||
+      raw.fontStyle === 'lovecraft'
         ? raw.fontStyle
         : 'serif',
     stickers,
@@ -151,7 +263,7 @@ function sanitizeDesign(input: unknown): LetterDesign {
 }
 
 async function deliverLetterById(letterId: string, baseUrl: string) {
-  const row = getRawLetterById(letterId);
+  const row = await getRawLetterById(letterId);
   if (!row) return null;
 
   const design = parseDesign(row.design_json);
@@ -184,28 +296,32 @@ async function deliverLetterById(letterId: string, baseUrl: string) {
     emailError = mailRes.error || null;
   }
 
-  db.prepare(
+  await dbExec(
     `UPDATE letters
      SET status = 'sent', sent_at = ?, last_email_status = ?, last_email_error = ?, updated_at = ?
-     WHERE id = ?`
-  ).run(nowIso, emailStatus, emailError, nowIso, letterId);
+     WHERE id = ?`,
+    [nowIso, emailStatus, emailError, nowIso, letterId]
+  );
 
   if (emailStatus === 'sent') {
-    createNotification(
+    await createNotification(
+      row.user_id,
       'letter_sent',
       'Liebesbrief zugestellt',
       `„${row.title}“ wurde per E-Mail an ${row.recipient_name} (${row.recipient_email}) gesendet.`,
       row.id
     );
   } else if (emailStatus === 'failed') {
-    createNotification(
+    await createNotification(
+      row.user_id,
       'delivery_error',
       'E-Mail-Versand fehlgeschlagen',
       `„${row.title}“ ist als Link bereit, aber die E-Mail an ${row.recipient_email} konnte nicht gesendet werden: ${emailError}`,
       row.id
     );
   } else {
-    createNotification(
+    await createNotification(
+      row.user_id,
       'letter_sent',
       'Brief versiegelt & teilbar',
       `„${row.title}“ für ${row.recipient_name} ist bereit zum Teilen per Link.`,
@@ -213,89 +329,318 @@ async function deliverLetterById(letterId: string, baseUrl: string) {
     );
   }
 
-  const updated = getRawLetterById(letterId);
+  const updated = await getRawLetterById(letterId);
   return updated ? mapLetterRow(updated, true) : null;
 }
 
 // ============================================================================
-// Health & Auth Routes
+// Health & Multi-User + Mandatory 2FA Auth Routes
 // ============================================================================
 
 app.get('/api/health', (_req, res) => {
-  res.json({ status: 'ok', service: 'liebespost' });
-});
-
-app.get('/api/auth/status', (req, res) => {
-  const source = getPasswordSource();
-  const token = extractBearerToken(req);
-  const authenticated = isValidSession(token);
   res.json({
-    configured: source !== 'none',
-    source,
-    authenticated,
+    status: 'ok',
+    service: 'liebespost',
+    database: getDatabaseStatus().active,
   });
 });
 
-app.post('/api/auth/setup', (req, res) => {
-  const source = getPasswordSource();
-  if (source !== 'none') {
-    res.status(409).json({
-      error: 'Ein Postkasten-Passwort wurde bereits festgelegt. Bitte melde dich an.',
+app.get('/api/auth/status', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    const [userCount, sessionUser, registrationOpen] = await Promise.all([
+      countUsers(),
+      getSessionUser(token),
+      isRegistrationOpen(),
+    ]);
+
+    res.json({
+      hasUsers: userCount > 0,
+      authenticated: Boolean(sessionUser),
+      user: sessionUser ? mapUserRow(sessionUser) : null,
+      registrationOpen,
+      gmailNotice: getGmailSenderNotice(),
+      database: getDatabaseStatus(),
     });
-    return;
+  } catch (err) {
+    console.error('Fehler bei /api/auth/status:', err);
+    res.status(500).json({ error: 'Status konnte nicht geladen werden.' });
   }
-
-  const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-  if (password.length < 4 || password.length > 128) {
-    res.status(400).json({
-      error: 'Bitte wähle ein Passwort mit mindestens 4 Zeichen.',
-    });
-    return;
-  }
-
-  const senderName = sanitizeString(req.body?.defaultSenderName, 80);
-  const senderEmail = sanitizeString(req.body?.defaultSenderEmail, 160);
-  if (!isValidEmail(senderEmail)) {
-    res.status(400).json({ error: 'Bitte gib eine gültige E-Mail-Adresse an.' });
-    return;
-  }
-
-  const passwordHash = hashSecret(password);
-  const insertResult = db
-    .prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)')
-    .run('mailbox_password_hash', passwordHash);
-
-  if (Number(insertResult.changes) === 0) {
-    res.status(409).json({ error: 'Passwort wurde bereits eingerichtet.' });
-    return;
-  }
-
-  if (senderName) setSetting('default_sender_name', senderName);
-  if (senderEmail) setSetting('default_sender_email', senderEmail);
-
-  const token = createSession();
-  res.status(201).json({ token });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const source = getPasswordSource();
-  if (source === 'none') {
-    res.status(400).json({ error: 'Bitte richte zuerst ein Postkasten-Passwort ein.' });
-    return;
+app.post('/api/auth/register', async (req, res) => {
+  try {
+    if (!checkAuthRateLimit(req, 15)) {
+      res.status(429).json({
+        error: 'Zu viele Anfragen. Bitte warte kurz und versuche es erneut.',
+      });
+      return;
+    }
+
+    const userCount = await countUsers();
+    const regOpen = await isRegistrationOpen();
+    if (userCount > 0 && !regOpen) {
+      res.status(403).json({
+        error:
+          'Die Familien-Registrierung ist derzeit vom Administrator deaktiviert.',
+      });
+      return;
+    }
+
+    const username = sanitizeString(req.body?.username, 32).toLowerCase();
+    const displayName = sanitizeString(req.body?.displayName, 80);
+    const email = sanitizeString(req.body?.email, 160).toLowerCase();
+    const password =
+      typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+
+    if (!isValidUsername(username)) {
+      res.status(400).json({
+        error:
+          'Der Benutzername muss 3–32 Zeichen lang sein (Buchstaben, Zahlen, ., _, -).',
+      });
+      return;
+    }
+    if (displayName.length < 2) {
+      res.status(400).json({
+        error: 'Bitte gib deinen Anzeigenamen (mindestens 2 Zeichen) an.',
+      });
+      return;
+    }
+    if (!isValidEmail(email)) {
+      res.status(400).json({
+        error: 'Bitte gib eine gültige E-Mail-Adresse an.',
+      });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({
+        error: 'Das Passwort muss mindestens 6 Zeichen lang sein.',
+      });
+      return;
+    }
+
+    const existingUsername = await findUserByUsernameOrEmail(username);
+    if (existingUsername) {
+      res.status(409).json({
+        error: 'Dieser Benutzername ist bereits vergeben.',
+      });
+      return;
+    }
+    if (email) {
+      const existingEmail = await findUserByUsernameOrEmail(email);
+      if (existingEmail) {
+        res.status(409).json({
+          error: 'Diese E-Mail-Adresse ist bereits registriert.',
+        });
+        return;
+      }
+    }
+
+    const role = userCount === 0 ? 'admin' : 'member';
+    const passwordHash = hashSecret(password);
+    const totpSecret = generateBase32Secret(20);
+
+    const createdUser = await createUser({
+      username,
+      displayName,
+      email,
+      passwordHash,
+      role,
+      totpSecret,
+    });
+
+    const setup = await create2faSetupPayload(createdUser);
+    res.status(201).json({
+      requires2faSetup: true,
+      setup,
+    });
+  } catch (err) {
+    console.error('Registrierungsfehler:', err);
+    res.status(500).json({ error: 'Konto konnte nicht erstellt werden.' });
   }
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!verifyMailboxPassword(password)) {
-    res.status(401).json({ error: 'Das Passwort ist leider nicht korrekt.' });
-    return;
-  }
-  const token = createSession();
-  res.json({ token });
 });
 
-app.post('/api/auth/logout', (req, res) => {
-  const token = extractBearerToken(req);
-  if (token) deleteSession(token);
-  res.json({ ok: true });
+app.post('/api/auth/2fa/setup-confirm', async (req, res) => {
+  try {
+    if (!checkAuthRateLimit(req, 20)) {
+      res.status(429).json({ error: 'Zu viele Versuche. Bitte warte kurz.' });
+      return;
+    }
+
+    const setupToken = sanitizeString(req.body?.setupToken, 128);
+    const code = sanitizeString(req.body?.code, 12);
+
+    const challenge = pending2fa.get(setupToken);
+    if (
+      !challenge ||
+      challenge.type !== 'setup' ||
+      challenge.expiresAt < Date.now()
+    ) {
+      pending2fa.delete(setupToken);
+      res.status(400).json({
+        error:
+          'Die 2FA-Einrichtung ist abgelaufen. Bitte melde dich mit deinem Passwort erneut an.',
+      });
+      return;
+    }
+
+    challenge.attempts += 1;
+    if (challenge.attempts > 5) {
+      pending2fa.delete(setupToken);
+      res.status(429).json({
+        error: 'Zu viele ungültige Codes. Bitte starte die Anmeldung neu.',
+      });
+      return;
+    }
+
+    const user = await getUserById(challenge.userId);
+    if (!user) {
+      pending2fa.delete(setupToken);
+      res.status(404).json({ error: 'Benutzerkonto nicht gefunden.' });
+      return;
+    }
+
+    const check = verifyTotpCode(user.totp_secret, code, user.totp_last_step);
+    if (!check.valid || check.step === null) {
+      res.status(401).json({
+        error:
+          'Der 6-stellige Authenticator-Code ist ungültig. Bitte prüfe die Uhrzeit deines Geräts und versuche es erneut.',
+      });
+      return;
+    }
+
+    await enableUserTotp(user.id, check.step);
+    pending2fa.delete(setupToken);
+
+    const refreshed = (await getUserById(user.id))!;
+    const token = await createSession(refreshed.id);
+    res.json({ token, user: mapUserRow(refreshed) });
+  } catch (err) {
+    console.error('2FA-Setup-Bestätigung fehlgeschlagen:', err);
+    res.status(500).json({ error: '2FA konnte nicht aktiviert werden.' });
+  }
+});
+
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    if (!checkAuthRateLimit(req, 15)) {
+      res.status(429).json({
+        error: 'Zu viele Anmeldeversuche. Bitte warte einige Minuten.',
+      });
+      return;
+    }
+
+    const identifier = sanitizeString(req.body?.username, 160);
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!identifier || !password) {
+      res.status(400).json({
+        error: 'Bitte gib Benutzername (oder E-Mail) und Passwort ein.',
+      });
+      return;
+    }
+
+    const user = await findUserByUsernameOrEmail(identifier);
+    if (!user || !verifySecret(password, user.password_hash)) {
+      res.status(401).json({
+        error: 'Benutzername oder Passwort stimmt leider nicht.',
+      });
+      return;
+    }
+
+    // Mandatory 2FA: if not yet completed during registration, require setup now
+    if (!user.totp_enabled) {
+      const setup = await create2faSetupPayload(user);
+      res.json({ requires2faSetup: true, setup });
+      return;
+    }
+
+    const challengeToken = crypto.randomBytes(24).toString('hex');
+    pending2fa.set(challengeToken, {
+      type: 'login',
+      userId: user.id,
+      expiresAt: Date.now() + 10 * 60 * 1000,
+      attempts: 0,
+    });
+
+    res.json({
+      requires2fa: true,
+      challengeToken,
+      username: user.username,
+      displayName: user.display_name,
+    });
+  } catch (err) {
+    console.error('Login-Fehler:', err);
+    res.status(500).json({ error: 'Anmeldung fehlgeschlagen.' });
+  }
+});
+
+app.post('/api/auth/2fa/verify', async (req, res) => {
+  try {
+    if (!checkAuthRateLimit(req, 20)) {
+      res.status(429).json({ error: 'Zu viele Versuche. Bitte warte kurz.' });
+      return;
+    }
+
+    const challengeToken = sanitizeString(req.body?.challengeToken, 128);
+    const code = sanitizeString(req.body?.code, 12);
+
+    const challenge = pending2fa.get(challengeToken);
+    if (
+      !challenge ||
+      challenge.type !== 'login' ||
+      challenge.expiresAt < Date.now()
+    ) {
+      pending2fa.delete(challengeToken);
+      res.status(400).json({
+        error: 'Die 2FA-Sitzung ist abgelaufen. Bitte melde dich erneut an.',
+      });
+      return;
+    }
+
+    challenge.attempts += 1;
+    if (challenge.attempts > 5) {
+      pending2fa.delete(challengeToken);
+      res.status(429).json({
+        error: 'Zu viele falsche 2FA-Codes. Bitte melde dich erneut an.',
+      });
+      return;
+    }
+
+    const user = await getUserById(challenge.userId);
+    if (!user || !user.totp_enabled) {
+      pending2fa.delete(challengeToken);
+      res.status(401).json({ error: 'Ungültige Sitzung.' });
+      return;
+    }
+
+    const check = verifyTotpCode(user.totp_secret, code, user.totp_last_step);
+    if (!check.valid || check.step === null) {
+      res.status(401).json({
+        error: 'Der 6-stellige Authenticator-Code ist ungültig oder wurde bereits verwendet.',
+      });
+      return;
+    }
+
+    await recordUserTotpStep(user.id, check.step);
+    pending2fa.delete(challengeToken);
+
+    const token = await createSession(user.id);
+    res.json({ token, user: mapUserRow(user) });
+  } catch (err) {
+    console.error('2FA-Verifikation fehlgeschlagen:', err);
+    res.status(500).json({ error: '2FA-Prüfung fehlgeschlagen.' });
+  }
+});
+
+app.post('/api/auth/logout', async (req, res) => {
+  try {
+    const token = extractBearerToken(req);
+    if (token) await deleteSession(token);
+    res.json({ ok: true });
+  } catch {
+    res.json({ ok: true });
+  }
 });
 
 // ============================================================================
@@ -322,481 +667,686 @@ app.get('/api/uploads/:filename', (req, res) => {
 });
 
 // ============================================================================
-// Protected Letter CRUD & Delivery Routes
+// Protected Letter CRUD & Delivery Routes (Strictly per-user isolated)
 // ============================================================================
 
-app.get('/api/letters', requireAuth, (_req, res) => {
-  res.json({ letters: listLetters() });
+app.get('/api/letters', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const letters = await listLettersForUser(req.user!.id);
+    res.json({ letters });
+  } catch (err) {
+    console.error('Fehler beim Laden der Briefe:', err);
+    res.status(500).json({ error: 'Briefe konnten nicht geladen werden.' });
+  }
 });
 
-app.get('/api/letters/:id', requireAuth, (req, res) => {
-  const row = getRawLetterById(req.params.id);
-  if (!row) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
-  }
-  res.json({ letter: mapLetterRow(row, true) });
-});
-
-app.post('/api/letters', requireAuth, (req, res) => {
-  const title = sanitizeString(req.body?.title, 140) || 'Ohne Titel';
-  const recipientName = sanitizeString(req.body?.recipientName, 100) || 'Lieblingsmensch';
-  const recipientEmail = sanitizeString(req.body?.recipientEmail, 160);
-  const senderName =
-    sanitizeString(req.body?.senderName, 100) ||
-    getSetting('default_sender_name') ||
-    'In Liebe';
-  const senderEmail =
-    sanitizeString(req.body?.senderEmail, 160) ||
-    getSetting('default_sender_email') ||
-    '';
-  const body = typeof req.body?.body === 'string' ? req.body.body.slice(0, 25000) : '';
-  const poem = typeof req.body?.poem === 'string' ? req.body.poem.slice(0, 12000) : '';
-
-  if (!isValidEmail(recipientEmail) || !isValidEmail(senderEmail)) {
-    res.status(400).json({ error: 'Bitte überprüfe die angegebenen E-Mail-Adressen.' });
-    return;
-  }
-
-  const design = sanitizeDesign(req.body?.design);
-  const scheduledAt = parseOptionalIsoDate(req.body?.scheduledAt);
-  const unlockAt = parseOptionalIsoDate(req.body?.unlockAt);
-  const rawPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
-  if (rawPin && (rawPin.length < 4 || rawPin.length > 12)) {
-    res.status(400).json({ error: 'Die Brief-PIN sollte zwischen 4 und 12 Zeichen lang sein.' });
-    return;
-  }
-  const pinHash = rawPin ? hashSecret(rawPin) : null;
-
-  const status: LetterStatus =
-    req.body?.status === 'scheduled' && scheduledAt ? 'scheduled' : 'draft';
-
-  const id = crypto.randomUUID();
-  const shareToken = crypto.randomBytes(16).toString('hex');
-  const nowIso = new Date().toISOString();
-
-  db.prepare(
-    `INSERT INTO letters (
-      id, share_token, title, recipient_name, recipient_email, sender_name, sender_email,
-      body, poem, design_json, status, scheduled_at, unlock_at, pin_hash,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    shareToken,
-    title,
-    recipientName,
-    recipientEmail,
-    senderName,
-    senderEmail,
-    body,
-    poem,
-    JSON.stringify(design),
-    status,
-    scheduledAt,
-    unlockAt,
-    pinHash,
-    nowIso,
-    nowIso
-  );
-
-  const created = getRawLetterById(id)!;
-  res.status(201).json({ letter: mapLetterRow(created, true) });
-});
-
-app.put('/api/letters/:id', requireAuth, (req, res) => {
-  const existing = getRawLetterById(req.params.id);
-  if (!existing) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
-  }
-
-  const title = sanitizeString(req.body?.title, 140) || existing.title;
-  const recipientName = sanitizeString(req.body?.recipientName, 100) || existing.recipient_name;
-  const recipientEmail =
-    typeof req.body?.recipientEmail === 'string'
-      ? sanitizeString(req.body.recipientEmail, 160)
-      : existing.recipient_email;
-  const senderName = sanitizeString(req.body?.senderName, 100) || existing.sender_name;
-  const senderEmail =
-    typeof req.body?.senderEmail === 'string'
-      ? sanitizeString(req.body.senderEmail, 160)
-      : existing.sender_email;
-
-  if (!isValidEmail(recipientEmail) || !isValidEmail(senderEmail)) {
-    res.status(400).json({ error: 'Bitte überprüfe die angegebenen E-Mail-Adressen.' });
-    return;
-  }
-
-  const body =
-    typeof req.body?.body === 'string' ? req.body.body.slice(0, 25000) : existing.body;
-  const poem =
-    typeof req.body?.poem === 'string' ? req.body.poem.slice(0, 12000) : existing.poem;
-  const design = req.body?.design
-    ? sanitizeDesign(req.body.design)
-    : parseDesign(existing.design_json);
-
-  let scheduledAt = existing.scheduled_at;
-  if (req.body?.scheduledAt !== undefined) {
-    scheduledAt = parseOptionalIsoDate(req.body?.scheduledAt);
-  }
-
-  let unlockAt = existing.unlock_at;
-  if (req.body?.unlockAt !== undefined) {
-    unlockAt = parseOptionalIsoDate(req.body?.unlockAt);
-  }
-
-  let pinHash = existing.pin_hash;
-  if (req.body?.clearPin === true) {
-    pinHash = null;
-  } else if (typeof req.body?.pin === 'string' && req.body.pin.trim()) {
-    const rawPin = req.body.pin.trim();
-    if (rawPin.length < 4 || rawPin.length > 12) {
-      res.status(400).json({ error: 'Die Brief-PIN sollte zwischen 4 und 12 Zeichen lang sein.' });
+app.get('/api/letters/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const row = await getRawLetterByIdForUser(req.params.id, req.user!.id);
+    if (!row) {
+      res.status(404).json({ error: 'Brief nicht gefunden.' });
       return;
     }
-    pinHash = hashSecret(rawPin);
+    res.json({ letter: await mapLetterRow(row, true) });
+  } catch (err) {
+    console.error('Fehler beim Laden des Briefs:', err);
+    res.status(500).json({ error: 'Brief konnte nicht geladen werden.' });
   }
-
-  let status = existing.status;
-  if (req.body?.status === 'draft' || req.body?.status === 'scheduled' || req.body?.status === 'sent') {
-    status = req.body.status;
-  }
-
-  const nowIso = new Date().toISOString();
-  db.prepare(
-    `UPDATE letters
-     SET title = ?, recipient_name = ?, recipient_email = ?, sender_name = ?, sender_email = ?,
-         body = ?, poem = ?, design_json = ?, status = ?, scheduled_at = ?, unlock_at = ?,
-         pin_hash = ?, updated_at = ?
-     WHERE id = ?`
-  ).run(
-    title,
-    recipientName,
-    recipientEmail,
-    senderName,
-    senderEmail,
-    body,
-    poem,
-    JSON.stringify(design),
-    status,
-    scheduledAt,
-    unlockAt,
-    pinHash,
-    nowIso,
-    existing.id
-  );
-
-  const updated = getRawLetterById(existing.id)!;
-  res.json({ letter: mapLetterRow(updated, true) });
 });
 
-app.delete('/api/letters/:id', requireAuth, (req, res) => {
-  const result = db.prepare('DELETE FROM letters WHERE id = ?').run(req.params.id);
-  if (Number(result.changes) === 0) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
-  }
-  res.json({ ok: true });
-});
+app.post('/api/letters', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const user = req.user!;
+    const title = sanitizeString(req.body?.title, 140) || 'Ohne Titel';
+    const recipientName =
+      sanitizeString(req.body?.recipientName, 100) || 'Lieblingsmensch';
+    const recipientEmail = sanitizeString(req.body?.recipientEmail, 160);
+    const senderName =
+      sanitizeString(req.body?.senderName, 100) || user.display_name || 'In Liebe';
+    const senderEmail =
+      sanitizeString(req.body?.senderEmail, 160) || user.email || '';
+    const body =
+      typeof req.body?.body === 'string' ? req.body.body.slice(0, 25000) : '';
+    const poem =
+      typeof req.body?.poem === 'string' ? req.body.poem.slice(0, 12000) : '';
 
-app.post('/api/letters/:id/send', requireAuth, async (req, res) => {
-  const existing = getRawLetterById(req.params.id);
-  if (!existing) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
-  }
-
-  const scheduledAtRaw =
-    typeof req.body?.scheduledAt === 'string' && req.body.scheduledAt.trim()
-      ? req.body.scheduledAt.trim()
-      : null;
-
-  if (scheduledAtRaw) {
-    const parsedDate = new Date(scheduledAtRaw);
-    if (Number.isNaN(parsedDate.getTime())) {
-      res.status(400).json({ error: 'Ungültiger Versandzeitpunkt.' });
+    if (!isValidEmail(recipientEmail) || !isValidEmail(senderEmail)) {
+      res
+        .status(400)
+        .json({ error: 'Bitte überprüfe die angegebenen E-Mail-Adressen.' });
       return;
     }
-    if (parsedDate.getTime() > Date.now() + 15000) {
-      const iso = parsedDate.toISOString();
-      db.prepare(
-        `UPDATE letters SET status = 'scheduled', scheduled_at = ?, updated_at = ? WHERE id = ?`
-      ).run(iso, new Date().toISOString(), existing.id);
-      const updated = getRawLetterById(existing.id)!;
-      res.json({ letter: mapLetterRow(updated, true), mode: 'scheduled' });
+
+    const design = sanitizeDesign(req.body?.design);
+    const scheduledAt = parseOptionalIsoDate(req.body?.scheduledAt);
+    const unlockAt = parseOptionalIsoDate(req.body?.unlockAt);
+    const rawPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    if (rawPin && (rawPin.length < 4 || rawPin.length > 12)) {
+      res.status(400).json({
+        error: 'Die Brief-PIN sollte zwischen 4 und 12 Zeichen lang sein.',
+      });
       return;
     }
-  }
+    const pinHash = rawPin ? hashSecret(rawPin) : null;
 
-  const delivered = await deliverLetterById(existing.id, getBaseUrl(req));
-  res.json({ letter: delivered, mode: 'sent' });
+    const status: LetterStatus =
+      req.body?.status === 'scheduled' && scheduledAt ? 'scheduled' : 'draft';
+
+    const id = crypto.randomUUID();
+    const shareToken = crypto.randomBytes(16).toString('hex');
+    const nowIso = new Date().toISOString();
+
+    await dbExec(
+      `INSERT INTO letters (
+        id, user_id, share_token, title, recipient_name, recipient_email, sender_name, sender_email,
+        body, poem, design_json, status, scheduled_at, unlock_at, pin_hash,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        user.id,
+        shareToken,
+        title,
+        recipientName,
+        recipientEmail,
+        senderName,
+        senderEmail,
+        body,
+        poem,
+        JSON.stringify(design),
+        status,
+        scheduledAt,
+        unlockAt,
+        pinHash,
+        nowIso,
+        nowIso,
+      ]
+    );
+
+    const created = (await getRawLetterByIdForUser(id, user.id))!;
+    res.status(201).json({ letter: await mapLetterRow(created, true) });
+  } catch (err) {
+    console.error('Fehler beim Erstellen des Briefs:', err);
+    res.status(500).json({ error: 'Brief konnte nicht gespeichert werden.' });
+  }
 });
 
-app.get('/api/letters/:id/email-preview', requireAuth, (req, res) => {
-  const row = getRawLetterById(req.params.id);
-  if (!row) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
+app.put('/api/letters/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const existing = await getRawLetterByIdForUser(req.params.id, req.user!.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Brief nicht gefunden.' });
+      return;
+    }
+
+    const title = sanitizeString(req.body?.title, 140) || existing.title;
+    const recipientName =
+      sanitizeString(req.body?.recipientName, 100) || existing.recipient_name;
+    const recipientEmail =
+      typeof req.body?.recipientEmail === 'string'
+        ? sanitizeString(req.body.recipientEmail, 160)
+        : existing.recipient_email;
+    const senderName =
+      sanitizeString(req.body?.senderName, 100) || existing.sender_name;
+    const senderEmail =
+      typeof req.body?.senderEmail === 'string'
+        ? sanitizeString(req.body.senderEmail, 160)
+        : existing.sender_email;
+
+    if (!isValidEmail(recipientEmail) || !isValidEmail(senderEmail)) {
+      res
+        .status(400)
+        .json({ error: 'Bitte überprüfe die angegebenen E-Mail-Adressen.' });
+      return;
+    }
+
+    const body =
+      typeof req.body?.body === 'string'
+        ? req.body.body.slice(0, 25000)
+        : existing.body;
+    const poem =
+      typeof req.body?.poem === 'string'
+        ? req.body.poem.slice(0, 12000)
+        : existing.poem;
+    const design = req.body?.design
+      ? sanitizeDesign(req.body.design)
+      : parseDesign(existing.design_json);
+
+    let scheduledAt = existing.scheduled_at;
+    if (req.body?.scheduledAt !== undefined) {
+      scheduledAt = parseOptionalIsoDate(req.body?.scheduledAt);
+    }
+
+    let unlockAt = existing.unlock_at;
+    if (req.body?.unlockAt !== undefined) {
+      unlockAt = parseOptionalIsoDate(req.body?.unlockAt);
+    }
+
+    let pinHash = existing.pin_hash;
+    if (req.body?.clearPin === true) {
+      pinHash = null;
+    } else if (typeof req.body?.pin === 'string' && req.body.pin.trim()) {
+      const rawPin = req.body.pin.trim();
+      if (rawPin.length < 4 || rawPin.length > 12) {
+        res.status(400).json({
+          error: 'Die Brief-PIN sollte zwischen 4 und 12 Zeichen lang sein.',
+        });
+        return;
+      }
+      pinHash = hashSecret(rawPin);
+    }
+
+    let status = existing.status;
+    if (
+      req.body?.status === 'draft' ||
+      req.body?.status === 'scheduled' ||
+      req.body?.status === 'sent'
+    ) {
+      status = req.body.status;
+    }
+
+    const nowIso = new Date().toISOString();
+    await dbExec(
+      `UPDATE letters
+       SET title = ?, recipient_name = ?, recipient_email = ?, sender_name = ?, sender_email = ?,
+           body = ?, poem = ?, design_json = ?, status = ?, scheduled_at = ?, unlock_at = ?,
+           pin_hash = ?, updated_at = ?
+       WHERE id = ? AND user_id = ?`,
+      [
+        title,
+        recipientName,
+        recipientEmail,
+        senderName,
+        senderEmail,
+        body,
+        poem,
+        JSON.stringify(design),
+        status,
+        scheduledAt,
+        unlockAt,
+        pinHash,
+        nowIso,
+        existing.id,
+        req.user!.id,
+      ]
+    );
+
+    const updated = (await getRawLetterByIdForUser(existing.id, req.user!.id))!;
+    res.json({ letter: await mapLetterRow(updated, true) });
+  } catch (err) {
+    console.error('Fehler beim Aktualisieren des Briefs:', err);
+    res.status(500).json({ error: 'Brief konnte nicht aktualisiert werden.' });
   }
-  const design = parseDesign(row.design_json);
-  const shareUrl = `${getBaseUrl(req)}/brief/${row.share_token}`;
-  const html = buildLetterEmailHtml({
-    recipientName: row.recipient_name,
-    senderName: row.sender_name,
-    title: row.title,
-    shareUrl,
-    hasPin: Boolean(row.pin_hash),
-    unlockAt: row.unlock_at,
-    postmarkCity: design.postmarkCity,
-  });
-  res.json({ html, shareUrl });
 });
+
+app.delete('/api/letters/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const result = await dbExec(
+      'DELETE FROM letters WHERE id = ? AND user_id = ?',
+      [req.params.id, req.user!.id]
+    );
+    if (result.changes === 0) {
+      res.status(404).json({ error: 'Brief nicht gefunden.' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Fehler beim Löschen des Briefs:', err);
+    res.status(500).json({ error: 'Brief konnte nicht gelöscht werden.' });
+  }
+});
+
+app.post('/api/letters/:id/send', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const existing = await getRawLetterByIdForUser(req.params.id, req.user!.id);
+    if (!existing) {
+      res.status(404).json({ error: 'Brief nicht gefunden.' });
+      return;
+    }
+
+    const scheduledAtRaw =
+      typeof req.body?.scheduledAt === 'string' && req.body.scheduledAt.trim()
+        ? req.body.scheduledAt.trim()
+        : null;
+
+    if (scheduledAtRaw) {
+      const parsedDate = new Date(scheduledAtRaw);
+      if (Number.isNaN(parsedDate.getTime())) {
+        res.status(400).json({ error: 'Ungültiger Versandzeitpunkt.' });
+        return;
+      }
+      if (parsedDate.getTime() > Date.now() + 15000) {
+        const iso = parsedDate.toISOString();
+        await dbExec(
+          `UPDATE letters SET status = 'scheduled', scheduled_at = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
+          [iso, new Date().toISOString(), existing.id, req.user!.id]
+        );
+        const updated = (await getRawLetterByIdForUser(
+          existing.id,
+          req.user!.id
+        ))!;
+        res.json({
+          letter: await mapLetterRow(updated, true),
+          mode: 'scheduled',
+        });
+        return;
+      }
+    }
+
+    const delivered = await deliverLetterById(existing.id, getBaseUrl(req));
+    res.json({ letter: delivered, mode: 'sent' });
+  } catch (err) {
+    console.error('Fehler beim Versenden des Briefs:', err);
+    res.status(500).json({ error: 'Brief konnte nicht zugestellt werden.' });
+  }
+});
+
+app.get(
+  '/api/letters/:id/email-preview',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      const row = await getRawLetterByIdForUser(req.params.id, req.user!.id);
+      if (!row) {
+        res.status(404).json({ error: 'Brief nicht gefunden.' });
+        return;
+      }
+      const design = parseDesign(row.design_json);
+      const shareUrl = `${getBaseUrl(req)}/brief/${row.share_token}`;
+      const html = buildLetterEmailHtml({
+        recipientName: row.recipient_name,
+        senderName: row.sender_name,
+        title: row.title,
+        shareUrl,
+        hasPin: Boolean(row.pin_hash),
+        unlockAt: row.unlock_at,
+        postmarkCity: design.postmarkCity,
+      });
+      res.json({ html, shareUrl });
+    } catch (err) {
+      console.error('E-Mail-Vorschau Fehler:', err);
+      res.status(500).json({ error: 'Vorschau konnte nicht erstellt werden.' });
+    }
+  }
+);
 
 // ============================================================================
-// Protected Photo Studio Routes
+// Protected Photo Studio Routes (Strictly per-user isolated)
 // ============================================================================
 
-app.get('/api/photos', requireAuth, (_req, res) => {
-  const rows = db
-    .prepare('SELECT * FROM photos ORDER BY created_at DESC')
-    .all() as Array<{
-    id: string;
-    filename: string;
-    caption: string;
-    frame_id: string;
-    filter_id: string;
-    created_at: string;
-  }>;
-  res.json({ photos: rows.map(mapPhotoRow) });
+app.get('/api/photos', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const rows = await dbAll<RawPhotoRow>(
+      'SELECT * FROM photos WHERE user_id = ? ORDER BY created_at DESC',
+      [req.user!.id]
+    );
+    res.json({ photos: rows.map(mapPhotoRow) });
+  } catch (err) {
+    console.error('Fehler beim Laden der Fotos:', err);
+    res.status(500).json({ error: 'Fotos konnten nicht geladen werden.' });
+  }
 });
 
-app.post('/api/photos', requireAuth, (req, res) => {
-  const dataUrl = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
-  const match = dataUrl.match(/^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
-  if (!match) {
-    res.status(400).json({
-      error: 'Bitte lade ein gültiges Bild im Format PNG, JPEG oder WebP hoch.',
+app.post('/api/photos', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const dataUrl =
+      typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
+    const match = dataUrl.match(
+      /^data:(image\/(png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/
+    );
+    if (!match) {
+      res.status(400).json({
+        error: 'Bitte lade ein gültiges Bild im Format PNG, JPEG oder WebP hoch.',
+      });
+      return;
+    }
+
+    const mime = match[1];
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+    const buffer = Buffer.from(match[3], 'base64');
+
+    if (buffer.length < 32 || buffer.length > 10 * 1024 * 1024) {
+      res.status(400).json({ error: 'Das Bild darf maximal 10 MB groß sein.' });
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    const filename = `${id}.${ext}`;
+    const targetPath = path.resolve(UPLOADS_DIR, filename);
+    if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
+      res.status(403).json({ error: 'Ungültiger Speicherpfad.' });
+      return;
+    }
+
+    fs.writeFileSync(targetPath, buffer);
+
+    const caption = sanitizeString(req.body?.caption, 140);
+    const frameId = sanitizeString(req.body?.frameId, 40) || 'polaroid';
+    const filterId = sanitizeString(req.body?.filterId, 40) || 'warm';
+    const createdAt = new Date().toISOString();
+
+    await dbExec(
+      'INSERT INTO photos (id, user_id, filename, caption, frame_id, filter_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, req.user!.id, filename, caption, frameId, filterId, createdAt]
+    );
+
+    res.status(201).json({
+      photo: mapPhotoRow({
+        id,
+        user_id: req.user!.id,
+        filename,
+        caption,
+        frame_id: frameId,
+        filter_id: filterId,
+        created_at: createdAt,
+      }),
     });
-    return;
+  } catch (err) {
+    console.error('Foto-Upload Fehler:', err);
+    res.status(500).json({ error: 'Foto konnte nicht gespeichert werden.' });
   }
-
-  const mime = match[1];
-  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
-  const buffer = Buffer.from(match[3], 'base64');
-
-  if (buffer.length < 32 || buffer.length > 10 * 1024 * 1024) {
-    res.status(400).json({ error: 'Das Bild darf maximal 10 MB groß sein.' });
-    return;
-  }
-
-  const id = crypto.randomUUID();
-  const filename = `${id}.${ext}`;
-  const targetPath = path.resolve(UPLOADS_DIR, filename);
-  if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
-    res.status(403).json({ error: 'Ungültiger Speicherpfad.' });
-    return;
-  }
-
-  fs.writeFileSync(targetPath, buffer);
-
-  const caption = sanitizeString(req.body?.caption, 140);
-  const frameId = sanitizeString(req.body?.frameId, 40) || 'polaroid';
-  const filterId = sanitizeString(req.body?.filterId, 40) || 'warm';
-  const createdAt = new Date().toISOString();
-
-  db.prepare(
-    'INSERT INTO photos (id, filename, caption, frame_id, filter_id, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, filename, caption, frameId, filterId, createdAt);
-
-  res.status(201).json({
-    photo: mapPhotoRow({
-      id,
-      filename,
-      caption,
-      frame_id: frameId,
-      filter_id: filterId,
-      created_at: createdAt,
-    }),
-  });
 });
 
-app.delete('/api/photos/:id', requireAuth, (req, res) => {
-  const row = db
-    .prepare('SELECT filename FROM photos WHERE id = ?')
-    .get(req.params.id) as { filename: string } | undefined;
-  if (!row) {
-    res.status(404).json({ error: 'Foto nicht gefunden.' });
-    return;
+app.delete('/api/photos/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const row = await dbGet<{ filename: string }>(
+      'SELECT filename FROM photos WHERE id = ? AND user_id = ?',
+      [req.params.id, req.user!.id]
+    );
+    if (!row) {
+      res.status(404).json({ error: 'Foto nicht gefunden.' });
+      return;
+    }
+    await dbExec('DELETE FROM photos WHERE id = ? AND user_id = ?', [
+      req.params.id,
+      req.user!.id,
+    ]);
+    const filePath = path.resolve(UPLOADS_DIR, row.filename);
+    if (filePath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Foto-Löschen Fehler:', err);
+    res.status(500).json({ error: 'Foto konnte nicht gelöscht werden.' });
   }
-  db.prepare('DELETE FROM photos WHERE id = ?').run(req.params.id);
-  const filePath = path.resolve(UPLOADS_DIR, row.filename);
-  if (filePath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-  }
-  res.json({ ok: true });
 });
 
 // ============================================================================
 // Protected Notifications & Settings Routes
 // ============================================================================
 
-app.get('/api/notifications', requireAuth, (_req, res) => {
-  const notifications = listNotifications();
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-  res.json({ notifications, unreadCount });
+app.get('/api/notifications', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const notifications = await listNotificationsForUser(req.user!.id);
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
+    res.json({ notifications, unreadCount });
+  } catch (err) {
+    console.error('Benachrichtigungen Fehler:', err);
+    res
+      .status(500)
+      .json({ error: 'Benachrichtigungen konnten nicht geladen werden.' });
+  }
 });
 
-app.post('/api/notifications/read-all', requireAuth, (_req, res) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE is_read = 0').run();
-  res.json({ ok: true });
-});
+app.post(
+  '/api/notifications/read-all',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      await dbExec(
+        'UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0',
+        [req.user!.id]
+      );
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Fehler beim Aktualisieren.' });
+    }
+  }
+);
 
-app.post('/api/notifications/:id/read', requireAuth, (req, res) => {
-  db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(req.params.id);
-  res.json({ ok: true });
-});
+app.post(
+  '/api/notifications/:id/read',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      await dbExec(
+        'UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?',
+        [req.params.id, req.user!.id]
+      );
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'Fehler beim Aktualisieren.' });
+    }
+  }
+);
 
-app.get('/api/settings', requireAuth, (_req, res) => {
-  const smtp = getSmtpConfig();
-  res.json({
-    defaultSenderName: getSetting('default_sender_name') || '',
-    defaultSenderEmail: getSetting('default_sender_email') || '',
-    defaultPostmarkCity: getSetting('default_postmark_city') || 'Wien',
-    preferredTheme: getPreferredTheme(),
+async function buildSettingsPayload(user: RawUserRow) {
+  const [smtp, registrationOpen] = await Promise.all([
+    getSmtpConfig(),
+    isRegistrationOpen(),
+  ]);
+  const profile = mapUserRow(user);
+  const familyMembers =
+    user.role === 'admin'
+      ? (await listUsers()).map((u) => ({
+          id: u.id,
+          username: u.username,
+          displayName: u.displayName,
+          email: u.email,
+          role: u.role,
+          totpEnabled: u.totpEnabled,
+          createdAt: u.createdAt,
+        }))
+      : undefined;
+
+  return {
+    user: profile,
+    defaultSenderName: profile.displayName,
+    defaultSenderEmail: profile.email,
+    defaultPostmarkCity: profile.defaultPostmarkCity,
+    preferredTheme: profile.preferredTheme,
+    registrationOpen,
+    gmailNotice: getGmailSenderNotice(),
+    database: getDatabaseStatus(),
     smtp: {
       source: smtp.source,
       configured: smtp.configured,
-      host: smtp.host,
+      host: user.role === 'admin' ? smtp.host : '',
       port: smtp.port,
       secure: smtp.secure,
-      user: smtp.user,
+      user: user.role === 'admin' ? smtp.user : '',
       from: smtp.from,
       hasPassword: Boolean(smtp.pass),
     },
-    passwordSource: getPasswordSource(),
-  });
+    familyMembers,
+  };
+}
+
+app.get('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    res.json(await buildSettingsPayload(req.user!));
+  } catch (err) {
+    console.error('Einstellungen laden Fehler:', err);
+    res.status(500).json({ error: 'Einstellungen konnten nicht geladen werden.' });
+  }
 });
 
-app.put('/api/settings', requireAuth, (req, res) => {
-  if (typeof req.body?.defaultSenderName === 'string') {
-    setSetting('default_sender_name', sanitizeString(req.body.defaultSenderName, 80));
-  }
-  if (typeof req.body?.defaultSenderEmail === 'string') {
-    const email = sanitizeString(req.body.defaultSenderEmail, 160);
-    if (!isValidEmail(email)) {
-      res.status(400).json({ error: 'Ungültige Absender-E-Mail-Adresse.' });
-      return;
-    }
-    setSetting('default_sender_email', email);
-  }
-  if (typeof req.body?.defaultPostmarkCity === 'string') {
-    setSetting('default_postmark_city', sanitizeString(req.body.defaultPostmarkCity, 40) || 'Wien');
-  }
-  if (
-    req.body?.preferredTheme === 'atelier' ||
-    req.body?.preferredTheme === 'nacht' ||
-    req.body?.preferredTheme === 'editorial'
-  ) {
-    setSetting('preferred_theme', req.body.preferredTheme);
-  }
+app.put('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const user = req.user!;
+    const patch: Parameters<typeof updateUserProfile>[1] = {};
 
-  // Optional in-app SMTP config (only takes effect if SMTP_HOST env var is not set)
-  if (req.body?.smtp && typeof req.body.smtp === 'object') {
-    const s = req.body.smtp as Record<string, unknown>;
-    if (typeof s.host === 'string') {
-      const host = sanitizeString(s.host, 160);
-      if (host) setSetting('smtp_host', host);
-      else deleteSetting('smtp_host');
+    if (typeof req.body?.defaultSenderName === 'string') {
+      const name = sanitizeString(req.body.defaultSenderName, 80);
+      if (name.length >= 2) patch.displayName = name;
     }
-    if (s.port !== undefined) {
-      const port = Math.max(1, Math.min(65535, Number(s.port) || 587));
-      setSetting('smtp_port', String(port));
+    if (typeof req.body?.defaultSenderEmail === 'string') {
+      const email = sanitizeString(req.body.defaultSenderEmail, 160).toLowerCase();
+      if (!isValidEmail(email)) {
+        res.status(400).json({ error: 'Ungültige Absender-E-Mail-Adresse.' });
+        return;
+      }
+      patch.email = email;
     }
-    if (typeof s.secure === 'boolean') {
-      setSetting('smtp_secure', s.secure ? 'true' : 'false');
+    if (typeof req.body?.defaultPostmarkCity === 'string') {
+      patch.defaultPostmarkCity =
+        sanitizeString(req.body.defaultPostmarkCity, 40) || 'Wien';
     }
-    if (typeof s.user === 'string') {
-      setSetting('smtp_user', sanitizeString(s.user, 160));
+    if (
+      req.body?.preferredTheme === 'atelier' ||
+      req.body?.preferredTheme === 'nacht' ||
+      req.body?.preferredTheme === 'editorial'
+    ) {
+      patch.preferredTheme = req.body.preferredTheme;
     }
-    if (typeof s.from === 'string') {
-      setSetting('smtp_from', sanitizeString(s.from, 160));
-    }
-    if (typeof s.pass === 'string' && s.pass.length > 0) {
-      setSetting('smtp_pass', s.pass.slice(0, 256));
-    }
-  }
 
-  // Optional password update (only when not overridden by MAILBOX_PASSWORD env)
-  if (typeof req.body?.newPassword === 'string' && req.body.newPassword.trim()) {
-    if (process.env.MAILBOX_PASSWORD?.trim()) {
-      res.status(400).json({
-        error: 'Das Passwort wird über die Docker-Umgebungsvariable MAILBOX_PASSWORD verwaltet.',
+    if (typeof req.body?.newPassword === 'string' && req.body.newPassword.trim()) {
+      const newPass = req.body.newPassword.trim();
+      if (newPass.length < 6 || newPass.length > 128) {
+        res.status(400).json({
+          error: 'Das neue Passwort muss mindestens 6 Zeichen lang sein.',
+        });
+        return;
+      }
+      patch.passwordHash = hashSecret(newPass);
+    }
+
+    await updateUserProfile(user.id, patch);
+
+    // Admin-only system settings: family registration toggle + global SMTP
+    if (typeof req.body?.registrationOpen === 'boolean') {
+      if (user.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann die Familien-Registrierung ändern.',
+        });
+        return;
+      }
+      await setSetting(
+        'registration_open',
+        req.body.registrationOpen ? 'true' : 'false'
+      );
+    }
+
+    if (req.body?.smtp && typeof req.body.smtp === 'object') {
+      if (user.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann die SMTP-Einstellungen bearbeiten.',
+        });
+        return;
+      }
+      const s = req.body.smtp as Record<string, unknown>;
+      if (typeof s.host === 'string') {
+        const host = sanitizeString(s.host, 160);
+        if (host) await setSetting('smtp_host', host);
+        else await deleteSetting('smtp_host');
+      }
+      if (s.port !== undefined) {
+        const port = Math.max(1, Math.min(65535, Number(s.port) || 587));
+        await setSetting('smtp_port', String(port));
+      }
+      if (typeof s.secure === 'boolean') {
+        await setSetting('smtp_secure', s.secure ? 'true' : 'false');
+      }
+      if (typeof s.user === 'string') {
+        await setSetting('smtp_user', sanitizeString(s.user, 160));
+      }
+      if (typeof s.from === 'string') {
+        await setSetting('smtp_from', sanitizeString(s.from, 160));
+      }
+      if (typeof s.pass === 'string' && s.pass.length > 0) {
+        await setSetting('smtp_pass', s.pass.slice(0, 256));
+      }
+    }
+
+    const refreshed = (await getUserById(user.id))!;
+    res.json(await buildSettingsPayload(refreshed));
+  } catch (err) {
+    console.error('Einstellungen speichern Fehler:', err);
+    res.status(500).json({ error: 'Einstellungen konnten nicht gespeichert werden.' });
+  }
+});
+
+app.post(
+  '/api/settings/test-email',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann eine SMTP-Test-E-Mail auslösen.',
+        });
+        return;
+      }
+      const to = sanitizeString(req.body?.to, 160);
+      if (!to || !isValidEmail(to)) {
+        res.status(400).json({
+          error: 'Bitte gib eine gültige Ziel-E-Mail-Adresse für den Test an.',
+        });
+        return;
+      }
+      const html = buildLetterEmailHtml({
+        recipientName: 'Test-Empfänger',
+        senderName: req.user!.display_name || 'Liebespost Atelier',
+        title: 'SMTP-Verbindung erfolgreich getestet',
+        shareUrl: getBaseUrl(req),
+        hasPin: false,
+        unlockAt: null,
+        postmarkCity: req.user!.default_postmark_city || 'Liebespost',
       });
-      return;
+      const result = await sendMail({
+        to,
+        subject: 'Liebespost — Deine SMTP-Test-E-Mail ist angekommen',
+        html,
+        text: 'Deine SMTP-Konfiguration für Liebespost funktioniert einwandfrei!',
+      });
+
+      if (!result.ok) {
+        res
+          .status(400)
+          .json({ error: result.error || 'E-Mail-Versand fehlgeschlagen.' });
+        return;
+      }
+      res.json({
+        ok: true,
+        message: `Test-E-Mail wurde erfolgreich an ${to} gesendet.`,
+      });
+    } catch (err) {
+      console.error('Test-E-Mail Fehler:', err);
+      res.status(500).json({ error: 'Test-E-Mail fehlgeschlagen.' });
     }
-    const newPass = req.body.newPassword.trim();
-    if (newPass.length < 4 || newPass.length > 128) {
-      res.status(400).json({ error: 'Das neue Passwort muss mindestens 4 Zeichen lang sein.' });
-      return;
+  }
+);
+
+app.post(
+  '/api/settings/backup-sync',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann das SQLite-Backup anstoßen.',
+        });
+        return;
+      }
+      const result = await syncMariaDbToSqliteBackup();
+      res.json({
+        ok: true,
+        ...result,
+        database: getDatabaseStatus(),
+      });
+    } catch (err) {
+      console.error('Backup-Sync Fehler:', err);
+      res.status(500).json({ error: 'Backup-Synchronisation fehlgeschlagen.' });
     }
-    setSetting('mailbox_password_hash', hashSecret(newPass));
   }
-
-  const smtp = getSmtpConfig();
-  res.json({
-    defaultSenderName: getSetting('default_sender_name') || '',
-    defaultSenderEmail: getSetting('default_sender_email') || '',
-    defaultPostmarkCity: getSetting('default_postmark_city') || 'Wien',
-    preferredTheme: getPreferredTheme(),
-    smtp: {
-      source: smtp.source,
-      configured: smtp.configured,
-      host: smtp.host,
-      port: smtp.port,
-      secure: smtp.secure,
-      user: smtp.user,
-      from: smtp.from,
-      hasPassword: Boolean(smtp.pass),
-    },
-    passwordSource: getPasswordSource(),
-  });
-});
-
-app.post('/api/settings/test-email', requireAuth, async (req, res) => {
-  const to = sanitizeString(req.body?.to, 160);
-  if (!to || !isValidEmail(to)) {
-    res.status(400).json({ error: 'Bitte gib eine gültige Ziel-E-Mail-Adresse für den Test an.' });
-    return;
-  }
-  const html = buildLetterEmailHtml({
-    recipientName: 'Test-Empfänger',
-    senderName: getSetting('default_sender_name') || 'Liebespost Atelier',
-    title: 'SMTP-Verbindung erfolgreich getestet',
-    shareUrl: getBaseUrl(req),
-    hasPin: false,
-    unlockAt: null,
-    postmarkCity: getSetting('default_postmark_city') || 'Liebespost',
-  });
-  const result = await sendMail({
-    to,
-    subject: 'Liebespost — Deine SMTP-Test-E-Mail ist angekommen',
-    html,
-    text: 'Deine SMTP-Konfiguration für Liebespost funktioniert einwandfrei!',
-  });
-
-  if (!result.ok) {
-    res.status(400).json({ error: result.error || 'E-Mail-Versand fehlgeschlagen.' });
-    return;
-  }
-  res.json({ ok: true, message: `Test-E-Mail wurde erfolgreich an ${to} gesendet.` });
-});
+);
 
 // ============================================================================
 // Protected Gemini AI Poem Generator Route
 // ============================================================================
 
-app.post('/api/ai/poem', requireAuth, async (req, res) => {
+app.post('/api/ai/poem', requireAuth, async (req: AuthedRequest, res) => {
   try {
     const poemResult = await generateLovePoem({
       partnerName: sanitizeString(req.body?.partnerName, 80),
@@ -812,7 +1362,9 @@ app.post('/api/ai/poem', requireAuth, async (req, res) => {
     res.json(poemResult);
   } catch (err) {
     const message =
-      err instanceof Error ? err.message : 'Gedicht konnte nicht generiert werden.';
+      err instanceof Error
+        ? err.message
+        : 'Gedicht konnte nicht generiert werden.';
     res.status(502).json({ error: message });
   }
 });
@@ -821,183 +1373,213 @@ app.post('/api/ai/poem', requireAuth, async (req, res) => {
 // Public Recipient Routes (/brief/:token)
 // ============================================================================
 
-app.get('/api/public/letters/:token', (req, res) => {
-  const row = getRawLetterByToken(req.params.token);
-  if (!row) {
-    res.status(404).json({ error: 'Dieser Liebesbrief wurde nicht gefunden.' });
-    return;
+app.get('/api/public/letters/:token', async (req, res) => {
+  try {
+    const row = await getRawLetterByToken(req.params.token);
+    if (!row) {
+      res.status(404).json({ error: 'Dieser Liebesbrief wurde nicht gefunden.' });
+      return;
+    }
+    const design = parseDesign(row.design_json);
+    const isLockedByDate = Boolean(
+      row.unlock_at && new Date(row.unlock_at).getTime() > Date.now()
+    );
+
+    const preview: PublicEnvelopePreview = {
+      shareToken: row.share_token,
+      title: row.title,
+      recipientName: row.recipient_name,
+      senderName: row.sender_name,
+      design: {
+        themeId: design.themeId,
+        paperId: design.paperId,
+        backgroundId: design.backgroundId,
+        stampId: design.stampId,
+        postmarkCity: design.postmarkCity,
+        sealColorId: design.sealColorId,
+        sealMotifId: design.sealMotifId,
+        sealInitials: design.sealInitials,
+        envelopeStickers: design.envelopeStickers,
+      },
+      requiresPin: Boolean(row.pin_hash),
+      isLockedByDate,
+      unlockAt: row.unlock_at,
+      sentAt: row.sent_at || row.created_at,
+      openCount: Number(row.open_count || 0),
+    };
+
+    res.json({ envelope: preview });
+  } catch (err) {
+    console.error('Öffentliche Briefvorschau Fehler:', err);
+    res.status(500).json({ error: 'Brief konnte nicht geladen werden.' });
   }
-  const design = parseDesign(row.design_json);
-  const isLockedByDate = Boolean(
-    row.unlock_at && new Date(row.unlock_at).getTime() > Date.now()
-  );
-
-  const preview: PublicEnvelopePreview = {
-    shareToken: row.share_token,
-    title: row.title,
-    recipientName: row.recipient_name,
-    senderName: row.sender_name,
-    design: {
-      themeId: design.themeId,
-      paperId: design.paperId,
-      backgroundId: design.backgroundId,
-      stampId: design.stampId,
-      postmarkCity: design.postmarkCity,
-      sealColorId: design.sealColorId,
-      sealMotifId: design.sealMotifId,
-      sealInitials: design.sealInitials,
-      envelopeStickers: design.envelopeStickers,
-    },
-    requiresPin: Boolean(row.pin_hash),
-    isLockedByDate,
-    unlockAt: row.unlock_at,
-    sentAt: row.sent_at || row.created_at,
-    openCount: row.open_count,
-  };
-
-  res.json({ envelope: preview });
 });
 
 app.post('/api/public/letters/:token/open', async (req, res) => {
-  const row = getRawLetterByToken(req.params.token);
-  if (!row) {
-    res.status(404).json({ error: 'Dieser Liebesbrief wurde nicht gefunden.' });
-    return;
-  }
-
-  if (row.unlock_at && new Date(row.unlock_at).getTime() > Date.now()) {
-    res.status(423).json({
-      error: 'Dieses Wachssiegel ist noch als Zeitkapsel versiegelt.',
-      unlockAt: row.unlock_at,
-    });
-    return;
-  }
-
-  if (row.pin_hash) {
-    const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
-    if (!pin || !verifySecret(pin, row.pin_hash)) {
-      res.status(403).json({ error: 'Die eingegebene Brief-PIN stimmt leider nicht.' });
+  try {
+    const row = await getRawLetterByToken(req.params.token);
+    if (!row) {
+      res.status(404).json({ error: 'Dieser Liebesbrief wurde nicht gefunden.' });
       return;
     }
-  }
 
-  const nowIso = new Date().toISOString();
-  const nextCount = row.open_count + 1;
-  const firstOpened = row.first_opened_at || nowIso;
+    if (row.unlock_at && new Date(row.unlock_at).getTime() > Date.now()) {
+      res.status(423).json({
+        error: 'Dieses Wachssiegel ist noch als Zeitkapsel versiegelt.',
+        unlockAt: row.unlock_at,
+      });
+      return;
+    }
 
-  db.prepare(
-    `UPDATE letters
-     SET open_count = ?, first_opened_at = ?, last_opened_at = ?
-     WHERE id = ?`
-  ).run(nextCount, firstOpened, nowIso, row.id);
+    if (row.pin_hash) {
+      const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+      if (!pin || !verifySecret(pin, row.pin_hash)) {
+        res.status(403).json({
+          error: 'Die eingegebene Brief-PIN stimmt leider nicht.',
+        });
+        return;
+      }
+    }
 
-  createNotification(
-    'letter_opened',
-    'Brief wurde geöffnet',
-    `${row.recipient_name} hat das Wachssiegel von „${row.title}“ gebrochen (${nextCount}. Öffnung).`,
-    row.id
-  );
+    const nowIso = new Date().toISOString();
+    const nextCount = Number(row.open_count || 0) + 1;
+    const firstOpened = row.first_opened_at || nowIso;
 
-  // Send background open-notification email to sender if configured
-  const notifyEmail = row.sender_email || getSetting('default_sender_email') || '';
-  if (notifyEmail) {
-    const mailboxUrl = getBaseUrl(req);
-    const html = buildOpenNotificationEmailHtml({
-      recipientName: row.recipient_name,
+    await dbExec(
+      `UPDATE letters
+       SET open_count = ?, first_opened_at = ?, last_opened_at = ?
+       WHERE id = ?`,
+      [nextCount, firstOpened, nowIso, row.id]
+    );
+
+    await createNotification(
+      row.user_id,
+      'letter_opened',
+      'Brief wurde geöffnet',
+      `${row.recipient_name} hat das Wachssiegel von „${row.title}“ gebrochen (${nextCount}. Öffnung).`,
+      row.id
+    );
+
+    const owner = row.user_id ? await getUserById(row.user_id) : undefined;
+    const notifyEmail = row.sender_email || owner?.email || '';
+    if (notifyEmail) {
+      const mailboxUrl = getBaseUrl(req);
+      const html = buildOpenNotificationEmailHtml({
+        recipientName: row.recipient_name,
+        title: row.title,
+        openedAt: nowIso,
+        openCount: nextCount,
+        mailboxUrl,
+      });
+      void sendMail({
+        to: notifyEmail,
+        subject: `Dein Liebesbrief „${row.title}“ wurde gerade geöffnet`,
+        html,
+        text: `${row.recipient_name} hat deinen Liebesbrief „${row.title}“ gerade geöffnet (${nextCount}. Öffnung).`,
+      });
+    }
+
+    const design = parseDesign(row.design_json);
+    const [photos, replies] = await Promise.all([
+      getPhotosByIds(design.photoIds, row.user_id || undefined),
+      getRepliesForLetter(row.id),
+    ]);
+
+    const opened: PublicOpenedLetter = {
+      shareToken: row.share_token,
       title: row.title,
-      openedAt: nowIso,
+      recipientName: row.recipient_name,
+      senderName: row.sender_name,
+      body: row.body,
+      poem: row.poem,
+      design,
+      sentAt: row.sent_at || row.created_at,
       openCount: nextCount,
-      mailboxUrl,
-    });
-    void sendMail({
-      to: notifyEmail,
-      subject: `Dein Liebesbrief „${row.title}“ wurde gerade geöffnet`,
-      html,
-      text: `${row.recipient_name} hat deinen Liebesbrief „${row.title}“ gerade geöffnet (${nextCount}. Öffnung).`,
-    });
+      photos,
+      replies,
+    };
+
+    res.json({ letter: opened });
+  } catch (err) {
+    console.error('Brief-Öffnen Fehler:', err);
+    res.status(500).json({ error: 'Brief konnte nicht geöffnet werden.' });
   }
-
-  const design = parseDesign(row.design_json);
-  const opened: PublicOpenedLetter = {
-    shareToken: row.share_token,
-    title: row.title,
-    recipientName: row.recipient_name,
-    senderName: row.sender_name,
-    body: row.body,
-    poem: row.poem,
-    design,
-    sentAt: row.sent_at || row.created_at,
-    openCount: nextCount,
-    photos: getPhotosByIds(design.photoIds),
-    replies: getRepliesForLetter(row.id),
-  };
-
-  res.json({ letter: opened });
 });
 
 app.post('/api/public/letters/:token/reply', async (req, res) => {
-  const row = getRawLetterByToken(req.params.token);
-  if (!row) {
-    res.status(404).json({ error: 'Brief nicht gefunden.' });
-    return;
-  }
-
-  if (row.pin_hash) {
-    const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
-    if (!pin || !verifySecret(pin, row.pin_hash)) {
-      res.status(403).json({ error: 'Bitte entsperre den Brief zuerst mit der gültigen PIN.' });
+  try {
+    const row = await getRawLetterByToken(req.params.token);
+    if (!row) {
+      res.status(404).json({ error: 'Brief nicht gefunden.' });
       return;
     }
-  }
 
-  const message = sanitizeString(req.body?.message, 2000);
-  if (!message) {
-    res.status(400).json({ error: 'Bitte schreibe eine kurze Antwort.' });
-    return;
-  }
-  const authorName = sanitizeString(req.body?.authorName, 80) || row.recipient_name;
-  const reaction = sanitizeString(req.body?.reaction, 20) || '♥';
-  const id = crypto.randomUUID();
-  const createdAt = new Date().toISOString();
+    if (row.pin_hash) {
+      const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+      if (!pin || !verifySecret(pin, row.pin_hash)) {
+        res.status(403).json({
+          error: 'Bitte entsperre den Brief zuerst mit der gültigen PIN.',
+        });
+        return;
+      }
+    }
 
-  db.prepare(
-    'INSERT INTO replies (id, letter_id, author_name, reaction, message, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, row.id, authorName, reaction, message, createdAt);
+    const message = sanitizeString(req.body?.message, 2000);
+    if (!message) {
+      res.status(400).json({ error: 'Bitte schreibe eine kurze Antwort.' });
+      return;
+    }
+    const authorName =
+      sanitizeString(req.body?.authorName, 80) || row.recipient_name;
+    const reaction = sanitizeString(req.body?.reaction, 20) || '♥';
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
 
-  createNotification(
-    'partner_reply',
-    'Neue Antwort im Postkasten',
-    `${authorName} (${reaction}) hat auf „${row.title}“ geantwortet: „${message.slice(0, 90)}${message.length > 90 ? '…' : ''}“`,
-    row.id
-  );
+    await dbExec(
+      'INSERT INTO replies (id, letter_id, author_name, reaction, message, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      [id, row.id, authorName, reaction, message, createdAt]
+    );
 
-  const notifyEmail = row.sender_email || getSetting('default_sender_email') || '';
-  if (notifyEmail) {
-    const html = buildPartnerReplyEmailHtml({
-      authorName,
-      title: row.title,
-      reaction,
-      message,
-      mailboxUrl: getBaseUrl(req),
+    await createNotification(
+      row.user_id,
+      'partner_reply',
+      'Neue Antwort im Postkasten',
+      `${authorName} (${reaction}) hat auf „${row.title}“ geantwortet: „${message.slice(0, 90)}${message.length > 90 ? '…' : ''}“`,
+      row.id
+    );
+
+    const owner = row.user_id ? await getUserById(row.user_id) : undefined;
+    const notifyEmail = row.sender_email || owner?.email || '';
+    if (notifyEmail) {
+      const html = buildPartnerReplyEmailHtml({
+        authorName,
+        title: row.title,
+        reaction,
+        message,
+        mailboxUrl: getBaseUrl(req),
+      });
+      void sendMail({
+        to: notifyEmail,
+        subject: `Neue Antwort auf deinen Liebesbrief „${row.title}“`,
+        html,
+        text: `${authorName} hat auf deinen Liebesbrief geantwortet:\n\n${message}`,
+      });
+    }
+
+    res.status(201).json({
+      reply: {
+        id,
+        letterId: row.id,
+        authorName,
+        reaction,
+        message,
+        createdAt,
+      },
     });
-    void sendMail({
-      to: notifyEmail,
-      subject: `Neue Antwort auf deinen Liebesbrief „${row.title}“`,
-      html,
-      text: `${authorName} hat auf deinen Liebesbrief geantwortet:\n\n${message}`,
-    });
+  } catch (err) {
+    console.error('Antwort-Fehler:', err);
+    res.status(500).json({ error: 'Antwort konnte nicht gesendet werden.' });
   }
-
-  res.status(201).json({
-    reply: {
-      id,
-      letterId: row.id,
-      authorName,
-      reaction,
-      message,
-      createdAt,
-    },
-  });
 });
 
 // ============================================================================
@@ -1006,13 +1588,13 @@ app.post('/api/public/letters/:token/reply', async (req, res) => {
 
 async function processScheduledLetters(): Promise<void> {
   try {
-    pruneExpiredSessions();
+    prunePendingChallenges();
+    await pruneExpiredSessions();
     const nowIso = new Date().toISOString();
-    const due = db
-      .prepare(
-        `SELECT id FROM letters WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?`
-      )
-      .all(nowIso) as Array<{ id: string }>;
+    const due = await dbAll<{ id: string }>(
+      `SELECT id FROM letters WHERE status = 'scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= ?`,
+      [nowIso]
+    );
 
     for (const item of due) {
       await deliverLetterById(item.id, getBaseUrl());
@@ -1031,6 +1613,8 @@ setInterval(() => {
 // ============================================================================
 
 async function startServer(): Promise<void> {
+  await initDatabase();
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },

@@ -205,6 +205,123 @@ function StampSvgArtwork({
           <path d="M50 32 C46 29 44 26.5 44 24.5 C44 22.8 45.4 21.5 47 21.5 C48.2 21.5 49.3 22.2 50 23.3 C50.7 22.2 51.8 21.5 53 21.5 C54.6 21.5 56 22.8 56 24.5 C56 26.5 54 29 50 32 Z" fill="#E63956" />
         </svg>
       );
+    case 'lc-cthulhu':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {/* Cosmic Stars */}
+          <path d="M22 24 L24 28 L28 30 L24 32 L22 36 L20 32 L16 30 L20 28 Z" fill={ink} opacity="0.8" />
+          <circle cx="80" cy="26" r="2.2" fill={ink} opacity="0.7" />
+          {/* Little Bat Wings */}
+          <path d="M30 48 C18 42 16 54 22 61 C26 57 30 56 33 57 Z" fill="#2A6E58" stroke={ink} strokeWidth="1.5" />
+          <path d="M70 48 C82 42 84 54 78 61 C74 57 70 56 67 57 Z" fill="#2A6E58" stroke={ink} strokeWidth="1.5" />
+          {/* Chibi Cthulhu Head & Tentacles */}
+          <ellipse cx="50" cy="45" rx="20" ry="18" fill="#35856B" stroke={ink} strokeWidth="1.8" />
+          <path d="M37 56 C35 66 32 72 36 74 M44 58 C43 68 42 74 46 75 M56 58 C57 68 58 74 54 75 M63 56 C65 66 68 72 64 74" fill="none" stroke="#35856B" strokeWidth="4.2" strokeLinecap="round" />
+          <path d="M37 56 C35 66 32 72 36 74 M44 58 C43 68 42 74 46 75 M56 58 C57 68 58 74 54 75 M63 56 C65 66 68 72 64 74" fill="none" stroke={ink} strokeWidth="1.3" strokeLinecap="round" />
+          {/* Cute Glowing Eyes */}
+          <circle cx="43" cy="43" r="3.4" fill="#F2D27A" />
+          <circle cx="57" cy="43" r="3.4" fill="#F2D27A" />
+          <circle cx="43" cy="43" r="1.4" fill="#10241E" />
+          <circle cx="57" cy="43" r="1.4" fill="#10241E" />
+          {/* Tiny Love Heart */}
+          <path d="M50 76 C45.5 72.5 43.5 70.2 43.5 68 C43.5 66.2 45 64.8 46.8 64.8 C48.2 64.8 49.3 65.5 50 66.8 C50.7 65.5 51.8 64.8 53.2 64.8 C55 64.8 56.5 66.2 56.5 68 C56.5 70.2 54.5 72.5 50 76 Z" fill="#E35675" />
+        </svg>
+      );
+    case 'lc-book':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <rect x="27" y="22" width="46" height="56" rx="4" fill="#3B2B25" stroke={ink} strokeWidth="2" />
+          <line x1="34" y1="22" x2="34" y2="78" stroke={ink} strokeWidth="1.6" />
+          <circle cx="53" cy="50" r="14" fill="none" stroke={ink} strokeWidth="1.6" />
+          <path d="M53 38 L56 47 L65 50 L56 53 L53 62 L50 53 L41 50 L50 47 Z" fill={ink} opacity="0.88" />
+          <circle cx="53" cy="50" r="3.2" fill="#231E26" />
+        </svg>
+      );
+    case 'yg-lotus':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <circle cx="50" cy="34" r="12" fill="#E6B97A" opacity="0.4" />
+          <path d="M50 32 C42 44 42 58 50 68 C58 58 58 44 50 32 Z" fill={ink} fillOpacity="0.24" stroke={ink} strokeWidth="2" />
+          <path d="M50 68 C35 64 26 52 28 40 C38 42 46 52 50 68 Z" fill={ink} fillOpacity="0.18" stroke={ink} strokeWidth="1.9" />
+          <path d="M50 68 C65 64 74 52 72 40 C62 42 54 52 50 68 Z" fill={ink} fillOpacity="0.18" stroke={ink} strokeWidth="1.9" />
+          <path d="M50 68 C30 70 19 64 17 55 C28 54 40 59 50 68 Z" fill={ink} fillOpacity="0.12" stroke={ink} strokeWidth="1.7" />
+          <path d="M50 68 C70 70 81 64 83 55 C72 54 60 59 50 68 Z" fill={ink} fillOpacity="0.12" stroke={ink} strokeWidth="1.7" />
+          <line x1="22" y1="75" x2="78" y2="75" stroke={ink} strokeWidth="1.5" opacity="0.55" />
+        </svg>
+      );
+    case 'xm-tree':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <path d="M50 18 L52.2 23.2 L57.8 24 L53.4 27.6 L54.6 33 L50 30 L45.4 33 L46.6 27.6 L42.2 24 L47.8 23.2 Z" fill={ink} />
+          <path d="M50 30 L32 50 L40 50 L26 67 L74 67 L60 50 L68 50 Z" fill="#2A6D4A" stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="45" y="67" width="10" height="11" rx="1.5" fill="#7D4C2D" />
+          <circle cx="44" cy="48" r="2.6" fill="#E34B54" />
+          <circle cx="56" cy="55" r="2.6" fill={ink} />
+          <circle cx="42" cy="61" r="2.6" fill={ink} />
+          <circle cx="58" cy="62" r="2.6" fill="#E34B54" />
+        </svg>
+      );
+    case 'sn-spring':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <path
+              key={deg}
+              d="M50 50 C43 35 45 22 50 20 C55 22 57 35 50 50 Z"
+              fill="#F29BB8"
+              stroke={ink}
+              strokeWidth="1.6"
+              transform={`rotate(${deg} 50 50)`}
+            />
+          ))}
+          <circle cx="50" cy="50" r="6.5" fill="#FCE38A" stroke={ink} strokeWidth="1.5" />
+        </svg>
+      );
+    case 'sn-summer':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <circle cx="50" cy="48" r="17" fill="#F7C23C" stroke={ink} strokeWidth="2" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line
+              key={deg}
+              x1="50"
+              y1="20"
+              x2="50"
+              y2="27"
+              stroke={ink}
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              transform={`rotate(${deg} 50 48)`}
+            />
+          ))}
+          <path d="M20 75 Q35 69 50 75 T80 75" fill="none" stroke="#3B9BC2" strokeWidth="2.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'sn-autumn':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <path
+            d="M50 18 L57 33 L72 28 L66 43 L80 49 L64 58 L67 68 L52 63 L50 78 L48 63 L33 68 L36 58 L20 49 L34 43 L28 28 L43 33 Z"
+            fill="#D96B27"
+            stroke={ink}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path d="M50 28 L50 76 M50 52 L36 46 M50 52 L64 46" fill="none" stroke={ink} strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+    case 'sn-winter':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {[0, 60, 120].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 50 50)`} stroke={ink} strokeWidth="2.2" strokeLinecap="round">
+              <line x1="50" y1="20" x2="50" y2="80" />
+              <path d="M44 28 L50 34 L56 28 M44 72 L50 66 L56 72" fill="none" />
+            </g>
+          ))}
+          <circle cx="50" cy="50" r="4.5" fill={ink} />
+        </svg>
+      );
     case 'keyhole':
     default:
       return (

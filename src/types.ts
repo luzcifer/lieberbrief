@@ -4,7 +4,30 @@ export type LetterStatus = 'draft' | 'scheduled' | 'sent';
 
 export type EmailDeliveryStatus = 'none' | 'sent' | 'skipped_no_smtp' | 'failed';
 
-export type FontStyleId = 'serif' | 'italic' | 'sans';
+export type FontStyleId = 'serif' | 'italic' | 'sans' | 'lovecraft';
+
+export type UserRole = 'admin' | 'member';
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  role: UserRole;
+  totpEnabled: boolean;
+  defaultPostmarkCity: string;
+  preferredTheme: ThemeId;
+  createdAt: string;
+}
+
+export interface DatabaseStatusInfo {
+  active: 'mariadb' | 'sqlite';
+  mariadbConfigured: boolean;
+  mariadbHost: string;
+  mariadbDatabase: string;
+  sqliteBackupActive: boolean;
+  lastError: string | null;
+}
 
 export interface PlacedSticker {
   id: string;
@@ -126,10 +149,14 @@ export interface NotificationRecord {
 }
 
 export interface AppSettingsResponse {
+  user: UserProfile;
   defaultSenderName: string;
   defaultSenderEmail: string;
   defaultPostmarkCity: string;
   preferredTheme: ThemeId;
+  registrationOpen: boolean;
+  gmailNotice: string;
+  database: DatabaseStatusInfo;
   smtp: {
     source: 'env' | 'db' | 'none';
     configured: boolean;
@@ -140,11 +167,30 @@ export interface AppSettingsResponse {
     from: string;
     hasPassword: boolean;
   };
-  passwordSource: 'env' | 'db' | 'none';
+  familyMembers?: Array<{
+    id: string;
+    username: string;
+    displayName: string;
+    email: string;
+    role: UserRole;
+    totpEnabled: boolean;
+    createdAt: string;
+  }>;
 }
 
 export interface AuthStatusResponse {
-  configured: boolean;
-  source: 'env' | 'db' | 'none';
+  hasUsers: boolean;
   authenticated: boolean;
+  user: UserProfile | null;
+  registrationOpen: boolean;
+  gmailNotice: string;
+  database: DatabaseStatusInfo;
+}
+
+export interface TwoFactorSetupPayload {
+  setupToken: string;
+  qrCodeDataUrl: string;
+  manualKey: string;
+  username: string;
+  displayName: string;
 }

@@ -1,4 +1,4 @@
-import type { ThemeId } from '../types.ts';
+import type { FontStyleId, ThemeId } from '../types.ts';
 
 export const HERO_STATIONERY_IMAGE =
   '/src/assets/images/hero_atelier_stationery_1797851740289.jpg';
@@ -45,11 +45,109 @@ export interface DesignPreset {
   stampId: string;
   sealColorId: string;
   sealMotifId: string;
-  fontStyle: 'serif' | 'italic' | 'sans';
+  fontStyle: FontStyleId;
   postmarkCity?: string;
 }
 
 export const DESIGN_PRESETS: DesignPreset[] = [
+  {
+    id: 'lovecraft',
+    name: 'H.P. Lovecraft',
+    subtitle: 'Arkham-Pergament, Schriftart & Cthulhu-Siegel',
+    swatches: ['#E7E2CE', '#1F4D3F', '#23313B'],
+    paperId: 'lovecraft-arkham',
+    backgroundId: 'lovecraft-rlyeh',
+    frameId: 'lovecraft-eldritch',
+    stampId: 'lovecraft-cthulhu',
+    sealColorId: 'cthulhu-smaragd',
+    sealMotifId: 'lovecraft-cthulhu',
+    fontStyle: 'lovecraft',
+    postmarkCity: 'Arkham',
+  },
+  {
+    id: 'yoga',
+    name: 'Yoga & Achtsamkeit',
+    subtitle: 'Lotus-Leinen, Salbei & Ruhe-Siegel',
+    swatches: ['#F5F6F0', '#4D7B6A', '#D9A773'],
+    paperId: 'yoga-lotus',
+    backgroundId: 'yoga-morgenruhe',
+    frameId: 'yoga-lotusrahmen',
+    stampId: 'yoga-lotus',
+    sealColorId: 'yoga-salbei',
+    sealMotifId: 'yoga-lotus',
+    fontStyle: 'serif',
+    postmarkCity: 'Namasté',
+  },
+  {
+    id: 'weihnachten',
+    name: 'Weihnachten',
+    subtitle: 'Tannengruß, Festrahmen & Stern-Siegel',
+    swatches: ['#FCF6EC', '#8E1B24', '#1E4F37'],
+    paperId: 'weihnachten-tannengruss',
+    backgroundId: 'weihnachten-kamin',
+    frameId: 'weihnachten-mistel',
+    stampId: 'weihnachten-tanne',
+    sealColorId: 'tannen-gruen',
+    sealMotifId: 'weihnachten-stern',
+    fontStyle: 'serif',
+    postmarkCity: 'Nordpol',
+  },
+  {
+    id: 'fruehling',
+    name: 'Frühling',
+    subtitle: 'Kirschblüten-Papier & Blüten-Siegel',
+    swatches: ['#FDF5F7', '#C85A7C', '#8AB593'],
+    paperId: 'fruehling-kirschbluete',
+    backgroundId: 'fruehling-morgentau',
+    frameId: 'fruehling-blueten',
+    stampId: 'fruehling-bluete',
+    sealColorId: 'fruehling-bluetenrosa',
+    sealMotifId: 'fruehling-bluete',
+    fontStyle: 'italic',
+    postmarkCity: 'Blütenhain',
+  },
+  {
+    id: 'sommer',
+    name: 'Sommer',
+    subtitle: 'Sonnengold, Mittelmeer & Sonnen-Siegel',
+    swatches: ['#FFFBF0', '#DE6344', '#F4C142'],
+    paperId: 'sommer-sonnenschein',
+    backgroundId: 'sommer-meer',
+    frameId: 'sommer-sonnenstrahl',
+    stampId: 'sommer-sonne',
+    sealColorId: 'sommer-koralle',
+    sealMotifId: 'sommer-sonne',
+    fontStyle: 'sans',
+    postmarkCity: 'Sonnenküste',
+  },
+  {
+    id: 'herbst',
+    name: 'Herbst',
+    subtitle: 'Ahorn-Papier, Goldwald & Kupfer-Siegel',
+    swatches: ['#FAF1E4', '#A8491D', '#D99338'],
+    paperId: 'herbst-laubgold',
+    backgroundId: 'herbst-wald',
+    frameId: 'herbst-laubrahmen',
+    stampId: 'herbst-blatt',
+    sealColorId: 'herbst-kupfer',
+    sealMotifId: 'herbst-blatt',
+    fontStyle: 'serif',
+    postmarkCity: 'Goldwald',
+  },
+  {
+    id: 'winter',
+    name: 'Winter',
+    subtitle: 'Eisblumen-Papier & Schneekristall-Siegel',
+    swatches: ['#F4F8FC', '#3C6F9C', '#1D2D44'],
+    paperId: 'winter-schneekristall',
+    backgroundId: 'winter-sternennacht',
+    frameId: 'winter-eisblume',
+    stampId: 'winter-flocke',
+    sealColorId: 'winter-eisblau',
+    sealMotifId: 'winter-flocke',
+    fontStyle: 'serif',
+    postmarkCity: 'Wintertal',
+  },
   {
     id: 'harry-potter',
     name: 'Harry Potter',
@@ -192,6 +290,90 @@ export const PAPERS: PaperOption[] = [
       'radial-gradient(circle at 15% 85%, rgba(168,74,50,0.08), transparent 60%), linear-gradient(180deg, #FAF1EA 0%, #F4E3D7 100%)',
   },
   {
+    id: 'lovecraft-arkham',
+    name: 'H.P. Lovecraft · Arkham',
+    mood: 'Antik-Manuskript & Tiefsee',
+    bgColor: '#E7E2CE',
+    textColor: '#1A221D',
+    mutedColor: '#4D5C53',
+    accentColor: '#1F4D3F',
+    borderColor: '#989F84',
+    textureGradient:
+      'radial-gradient(circle at 50% 45%, rgba(244,240,224,0.72) 0%, rgba(214,210,188,0.4) 68%, rgba(41,68,58,0.2) 100%), linear-gradient(180deg, #ECE8D6 0%, #D9D4BC 100%)',
+  },
+  {
+    id: 'yoga-lotus',
+    name: 'Yoga · Lotus-Leinen',
+    mood: 'Ruhig, sanft & achtsam',
+    bgColor: '#F5F6F0',
+    textColor: '#23302A',
+    mutedColor: '#5D7066',
+    accentColor: '#4D7B6A',
+    borderColor: '#C8D8CE',
+    textureGradient:
+      'radial-gradient(circle at 82% 16%, rgba(145,191,170,0.16), transparent 50%), radial-gradient(circle at 15% 85%, rgba(217,167,115,0.14), transparent 52%), linear-gradient(180deg, #F8F9F4 0%, #EEF2EB 100%)',
+  },
+  {
+    id: 'weihnachten-tannengruss',
+    name: 'Weihnachten · Tannengruß',
+    mood: 'Festlich, warm & golden',
+    bgColor: '#FCF6EC',
+    textColor: '#261816',
+    mutedColor: '#6E554B',
+    accentColor: '#8E1B24',
+    borderColor: '#D4B47C',
+    textureGradient:
+      'radial-gradient(circle at 18% 15%, rgba(212,180,124,0.22), transparent 52%), radial-gradient(circle at 86% 88%, rgba(30,79,55,0.12), transparent 50%), linear-gradient(180deg, #FDF8F0 0%, #F4E8D5 100%)',
+  },
+  {
+    id: 'fruehling-kirschbluete',
+    name: 'Frühling · Kirschblüte',
+    mood: 'Zart, blühend & leicht',
+    bgColor: '#FDF5F7',
+    textColor: '#2D1D24',
+    mutedColor: '#7D5C6B',
+    accentColor: '#C85A7C',
+    borderColor: '#EDC9D6',
+    textureGradient:
+      'radial-gradient(circle at 85% 15%, rgba(242,169,193,0.22), transparent 50%), radial-gradient(circle at 14% 86%, rgba(162,212,175,0.2), transparent 50%), linear-gradient(180deg, #FFF9FB 0%, #F9EBF0 100%)',
+  },
+  {
+    id: 'sommer-sonnenschein',
+    name: 'Sommer · Sonnengold',
+    mood: 'Warm, hell & strahlend',
+    bgColor: '#FFFBF0',
+    textColor: '#2E2216',
+    mutedColor: '#80684E',
+    accentColor: '#D97222',
+    borderColor: '#F0D5A8',
+    textureGradient:
+      'radial-gradient(circle at 86% 12%, rgba(255,212,92,0.26), transparent 48%), radial-gradient(circle at 15% 88%, rgba(92,192,235,0.14), transparent 52%), linear-gradient(180deg, #FFFDF5 0%, #FDF2DA 100%)',
+  },
+  {
+    id: 'herbst-laubgold',
+    name: 'Herbst · Ahorngold',
+    mood: 'Gemütlich & bernsteinwarm',
+    bgColor: '#FAF1E4',
+    textColor: '#2D1B12',
+    mutedColor: '#785541',
+    accentColor: '#A8491D',
+    borderColor: '#DFBF9E',
+    textureGradient:
+      'radial-gradient(circle at 20% 18%, rgba(227,156,74,0.22), transparent 52%), radial-gradient(circle at 85% 85%, rgba(168,73,29,0.14), transparent 52%), linear-gradient(180deg, #FCF5EA 0%, #F2E1CA 100%)',
+  },
+  {
+    id: 'winter-schneekristall',
+    name: 'Winter · Eisblume',
+    mood: 'Klar, frostig & geborgen',
+    bgColor: '#F4F8FC',
+    textColor: '#1B2A3A',
+    mutedColor: '#566E85',
+    accentColor: '#3A6E9E',
+    borderColor: '#C5D9EB',
+    textureGradient:
+      'radial-gradient(circle at 82% 16%, rgba(166,207,242,0.26), transparent 52%), radial-gradient(circle at 18% 84%, rgba(212,230,247,0.34), transparent 52%), linear-gradient(180deg, #F8FBFF 0%, #EAF2FA 100%)',
+  },
+  {
     id: 'zauberpost-pergament',
     name: 'Harry Potter · Pergament',
     mood: 'Magisch & antik-gold',
@@ -264,6 +446,62 @@ export const BACKGROUNDS: BackgroundOption[] = [
     isDark: false,
   },
   {
+    id: 'lovecraft-rlyeh',
+    name: 'H.P. Lovecraft · Tiefsee-R’lyeh',
+    description: 'Kosmisches Smaragd-Nachtblau mit uraltem Sternenglanz',
+    styleBg:
+      'radial-gradient(circle at 20% 18%, rgba(56,142,118,0.28) 0%, transparent 42%), radial-gradient(circle at 82% 80%, rgba(92,66,130,0.22) 0%, transparent 46%), linear-gradient(150deg, #091716 0%, #0E2326 52%, #070F13 100%)',
+    isDark: true,
+  },
+  {
+    id: 'yoga-morgenruhe',
+    name: 'Yoga · Morgen-Atem',
+    description: 'Sanfter Salbei-Nebel mit warmem Sonnenaufgang',
+    styleBg:
+      'radial-gradient(circle at 82% 18%, rgba(235,197,140,0.34) 0%, transparent 45%), linear-gradient(145deg, #D9E5DC 0%, #E8ECE2 52%, #EEDEC8 100%)',
+    isDark: false,
+  },
+  {
+    id: 'weihnachten-kamin',
+    name: 'Weihnachten · Tannen & Gold',
+    description: 'Tiefes Tannengrün mit festlichem Kerzenglanz',
+    styleBg:
+      'radial-gradient(circle at 22% 20%, rgba(226,184,96,0.28) 0%, transparent 40%), radial-gradient(circle at 80% 78%, rgba(142,27,36,0.34) 0%, transparent 45%), linear-gradient(150deg, #102B1E 0%, #183A2A 55%, #0D1E16 100%)',
+    isDark: true,
+  },
+  {
+    id: 'fruehling-morgentau',
+    name: 'Frühling · Blütenwiese',
+    description: 'Zartes Kirschblütenrosa und frisches Frühlingsgrün',
+    styleBg:
+      'radial-gradient(circle at 20% 22%, rgba(244,174,199,0.42) 0%, transparent 48%), linear-gradient(145deg, #F6E6EC 0%, #EAF4EC 58%, #E1EFE6 100%)',
+    isDark: false,
+  },
+  {
+    id: 'sommer-meer',
+    name: 'Sommer · Mittelmeer',
+    description: 'Sonniges Azurblau mit goldenem Sommerlicht',
+    styleBg:
+      'radial-gradient(circle at 82% 16%, rgba(255,216,107,0.48) 0%, transparent 44%), linear-gradient(145deg, #1E7BA3 0%, #48A8C9 52%, #EED4A6 100%)',
+    isDark: true,
+  },
+  {
+    id: 'herbst-wald',
+    name: 'Herbst · Goldener Wald',
+    description: 'Warmes Kastanienbraun, Bernstein und Abendlicht',
+    styleBg:
+      'radial-gradient(circle at 24% 20%, rgba(235,160,68,0.32) 0%, transparent 45%), linear-gradient(145deg, #4A2116 0%, #7C381D 52%, #331710 100%)',
+    isDark: true,
+  },
+  {
+    id: 'winter-sternennacht',
+    name: 'Winter · Frostnacht',
+    description: 'Klares Eisblau und verschneite Winternacht',
+    styleBg:
+      'radial-gradient(circle at 78% 18%, rgba(186,222,250,0.3) 0%, transparent 44%), linear-gradient(150deg, #102033 0%, #1F3C5B 54%, #0E1B2B 100%)',
+    isDark: true,
+  },
+  {
     id: 'zauberschloss-nacht',
     name: 'Harry Potter · Sternenhalle',
     description: 'Verzauberte Nacht mit goldenem Kerzenschimmer',
@@ -292,6 +530,13 @@ export const FRAMES: FrameOption[] = [
   { id: 'jugendstil-ecken', name: 'Ornament-Ecken', subtitle: 'Romantische Eckverzierungen' },
   { id: 'samt-borduere', name: 'Sinnliche Bordüre', subtitle: 'Zarte Punktreihe & Innenrahmen' },
   { id: 'botanik-linie', name: 'Zarte Rosen-Linie', subtitle: 'Schlanker Rahmen mit Kopf-Ornament' },
+  { id: 'lovecraft-eldritch', name: 'H.P. Lovecraft · Arkham', subtitle: 'Kosmische Sterne & antiker Rahmen' },
+  { id: 'yoga-lotusrahmen', name: 'Yoga · Lotus-Rahmen', subtitle: 'Harmonische Linien mit Lotus-Zierde' },
+  { id: 'weihnachten-mistel', name: 'Weihnachten · Festrahmen', subtitle: 'Goldene Sterne & Fest-Bordüre' },
+  { id: 'fruehling-blueten', name: 'Frühling · Blütenrahmen', subtitle: 'Zarte Kirschblüten in den Ecken' },
+  { id: 'sommer-sonnenstrahl', name: 'Sommer · Sonnenrahmen', subtitle: 'Warme Sonnen-Ornamente' },
+  { id: 'herbst-laubrahmen', name: 'Herbst · Laubrahmen', subtitle: 'Kupferlinien mit Herbstblättern' },
+  { id: 'winter-eisblume', name: 'Winter · Eisblume', subtitle: 'Frostige Schneekristall-Ecken' },
   { id: 'zauber-pergament', name: 'Harry Potter · Zauberrahmen', subtitle: 'Goldene Sterne & magische Ecken' },
   { id: 'poke-herzrahmen', name: 'Pokémon · Herzrahmen', subtitle: 'Süße Poké-Herzen in allen Ecken' },
   { id: 'rahmenlos', name: 'Rahmenlos Minimal', subtitle: 'Pures Papier, voller Fokus auf Worte' },
@@ -300,7 +545,16 @@ export const FRAMES: FrameOption[] = [
 export interface StampOption {
   id: string;
   name: string;
-  category: 'Sinnlich' | 'Romantisch' | 'Leidenschaft' | 'Harry Potter' | 'Pokémon';
+  category:
+    | 'Sinnlich'
+    | 'Romantisch'
+    | 'Leidenschaft'
+    | 'Harry Potter'
+    | 'Pokémon'
+    | 'H.P. Lovecraft'
+    | 'Yoga'
+    | 'Weihnachten'
+    | 'Jahreszeiten';
   valueLabel: string;
   subtitle: string;
   imageUrl?: string;
@@ -313,7 +567,15 @@ export interface StampOption {
     | 'hp-owl'
     | 'hp-potion'
     | 'pk-loveball'
-    | 'pk-pikachu';
+    | 'pk-pikachu'
+    | 'lc-cthulhu'
+    | 'lc-book'
+    | 'yg-lotus'
+    | 'xm-tree'
+    | 'sn-spring'
+    | 'sn-summer'
+    | 'sn-autumn'
+    | 'sn-winter';
   accentBg: string;
   accentInk: string;
 }
@@ -348,6 +610,86 @@ export const STAMPS: StampOption[] = [
     imageUrl: '/src/assets/images/stamp_art_champagne_1797851742501.jpg',
     accentBg: '#F7F1E7',
     accentInk: '#8C1D35',
+  },
+  {
+    id: 'lovecraft-cthulhu',
+    name: 'Arkham-Post',
+    category: 'H.P. Lovecraft',
+    valueLabel: '1928',
+    subtitle: 'Süßer Tiefsee-Cthulhu unter Sternen',
+    svgKey: 'lc-cthulhu',
+    accentBg: '#102825',
+    accentInk: '#C8DFC6',
+  },
+  {
+    id: 'lovecraft-necronomicon',
+    name: 'Miskatonic',
+    category: 'H.P. Lovecraft',
+    valueLabel: 'ARKHAM',
+    subtitle: 'Uraltes Liebes-Grimoire',
+    svgKey: 'lc-book',
+    accentBg: '#231E26',
+    accentInk: '#DFCAA0',
+  },
+  {
+    id: 'yoga-lotus',
+    name: 'Lotus-Ruhe',
+    category: 'Yoga',
+    valueLabel: 'OM ♥',
+    subtitle: 'Aufgehende Lotusblüte im Morgenlicht',
+    svgKey: 'yg-lotus',
+    accentBg: '#EAF1EC',
+    accentInk: '#355E4E',
+  },
+  {
+    id: 'weihnachten-tanne',
+    name: 'Weihnachtspost',
+    category: 'Weihnachten',
+    valueLabel: '24.12',
+    subtitle: 'Geschmückte Tanne & Weihnachtsstern',
+    svgKey: 'xm-tree',
+    accentBg: '#173B2A',
+    accentInk: '#F5D68B',
+  },
+  {
+    id: 'fruehling-bluete',
+    name: 'Frühlingspost',
+    category: 'Jahreszeiten',
+    valueLabel: 'MAI ♥',
+    subtitle: 'Zarte rosa Kirschblüte',
+    svgKey: 'sn-spring',
+    accentBg: '#FDF0F4',
+    accentInk: '#B8476A',
+  },
+  {
+    id: 'sommer-sonne',
+    name: 'Sommerpost',
+    category: 'Jahreszeiten',
+    valueLabel: 'SONNE',
+    subtitle: 'Strahlende Sommersonne & Meer',
+    svgKey: 'sn-summer',
+    accentBg: '#FFF4D4',
+    accentInk: '#C86416',
+  },
+  {
+    id: 'herbst-blatt',
+    name: 'Herbstpost',
+    category: 'Jahreszeiten',
+    valueLabel: 'OKT ♥',
+    subtitle: 'Goldenes Ahornblatt im Herbstwind',
+    svgKey: 'sn-autumn',
+    accentBg: '#F9EAD9',
+    accentInk: '#9A3D17',
+  },
+  {
+    id: 'winter-flocke',
+    name: 'Winterpost',
+    category: 'Jahreszeiten',
+    valueLabel: 'FROST',
+    subtitle: 'Feiner Schneekristall im Eisblau',
+    svgKey: 'sn-winter',
+    accentBg: '#18334E',
+    accentInk: '#D8EEFF',
   },
   {
     id: 'herzschlag-puls',
@@ -500,6 +842,62 @@ export const SEAL_COLORS: SealColorOption[] = [
     emboss: '#6C5646',
   },
   {
+    id: 'cthulhu-smaragd',
+    name: 'Lovecraft · Smaragd',
+    base: '#17473B',
+    highlight: '#2B7260',
+    shadow: '#0B261F',
+    emboss: '#D5E8C8',
+  },
+  {
+    id: 'yoga-salbei',
+    name: 'Yoga · Salbei-Jade',
+    base: '#4C7564',
+    highlight: '#71A18D',
+    shadow: '#2C4A3D',
+    emboss: '#F3F7F0',
+  },
+  {
+    id: 'tannen-gruen',
+    name: 'Weihnachten · Tanne',
+    base: '#1E4F37',
+    highlight: '#347A58',
+    shadow: '#0F2E1F',
+    emboss: '#F7DF9C',
+  },
+  {
+    id: 'fruehling-bluetenrosa',
+    name: 'Frühling · Blüte',
+    base: '#D6708E',
+    highlight: '#F09BB4',
+    shadow: '#99405B',
+    emboss: '#FFF7F9',
+  },
+  {
+    id: 'sommer-koralle',
+    name: 'Sommer · Koralle',
+    base: '#DE6344',
+    highlight: '#F68D6F',
+    shadow: '#9A3B22',
+    emboss: '#FFF6E8',
+  },
+  {
+    id: 'herbst-kupfer',
+    name: 'Herbst · Kupfer',
+    base: '#A64B23',
+    highlight: '#D17042',
+    shadow: '#6B2B10',
+    emboss: '#FCEBD5',
+  },
+  {
+    id: 'winter-eisblau',
+    name: 'Winter · Eisblau',
+    base: '#3C6F9C',
+    highlight: '#679BC9',
+    shadow: '#1F4466',
+    emboss: '#EEF7FF',
+  },
+  {
     id: 'hogwarts-scharlach',
     name: 'Zauber-Scharlach',
     base: '#9B1422',
@@ -538,6 +936,16 @@ export const SEAL_MOTIFS: SealMotifOption[] = [
   { id: 'schluessel', name: 'Geheimnis' },
   { id: 'unendlich', name: 'Für immer' },
   { id: 'initialen', name: 'Eigene Initialen' },
+  { id: 'lovecraft-cthulhu', name: 'Lovecraft · Cthulhu' },
+  { id: 'lovecraft-stern', name: 'Lovecraft · Älteres Zeichen' },
+  { id: 'yoga-lotus', name: 'Yoga · Lotusblüte' },
+  { id: 'yoga-om', name: 'Yoga · Om-Zeichen' },
+  { id: 'weihnachten-stern', name: 'Weihnachten · Stern' },
+  { id: 'weihnachten-tanne', name: 'Weihnachten · Tannenbaum' },
+  { id: 'fruehling-bluete', name: 'Frühling · Kirschblüte' },
+  { id: 'sommer-sonne', name: 'Sommer · Sonne' },
+  { id: 'herbst-blatt', name: 'Herbst · Ahornblatt' },
+  { id: 'winter-flocke', name: 'Winter · Schneeflocke' },
   { id: 'zauber-wappen', name: 'Harry Potter · Wappen' },
   { id: 'zauber-brille', name: 'Harry · Blitz & Brille' },
   { id: 'zauber-herz', name: 'Zauber-Heiligtümer' },
@@ -546,11 +954,15 @@ export const SEAL_MOTIFS: SealMotifOption[] = [
 ];
 
 export type StickerCategory =
+  | 'H.P. Lovecraft'
+  | 'Yoga'
+  | 'Weihnachten'
+  | 'Jahreszeiten'
+  | 'Harry Potter'
+  | 'Pokémon'
   | 'Liebe'
   | 'Lust & Sexy'
   | 'Leidenschaft'
-  | 'Harry Potter'
-  | 'Pokémon'
   | 'Botschaft';
 
 export interface StickerOption {
@@ -564,6 +976,50 @@ export interface StickerOption {
 }
 
 export const STICKERS: StickerOption[] = [
+  // H.P. Lovecraft — Kosmisch & Verliebt
+  { id: 'lc-cthulhu', label: 'Verliebter Cthulhu', category: 'H.P. Lovecraft', kind: 'symbol', color: '#246B57' },
+  { id: 'lc-necronomicon', label: 'Liebes-Grimoire', category: 'H.P. Lovecraft', kind: 'symbol', color: '#3E2D24' },
+  { id: 'lc-tentakel-herz', label: 'Tentakel-Herz', category: 'H.P. Lovecraft', kind: 'symbol', color: '#1F5C4E' },
+  { id: 'lc-laterne', label: 'Arkham-Laterne', category: 'H.P. Lovecraft', kind: 'symbol', color: '#B58B3B' },
+  { id: 'lc-sternenauge', label: 'Kosmisches Auge', category: 'H.P. Lovecraft', kind: 'symbol', color: '#2D5A52' },
+  { id: 'badge-lc-tiefsee', label: 'Aus den Tiefen', category: 'H.P. Lovecraft', kind: 'badge', displayText: 'Aus den Tiefen meines Herzens', color: '#D7E8CF', bg: '#112E28' },
+  { id: 'badge-lc-sterne', label: 'Wenn die Sterne stehen', category: 'H.P. Lovecraft', kind: 'badge', displayText: 'Wenn die Sterne richtig stehen ♥', color: '#1B3A31', bg: '#EAE4CF' },
+
+  // Yoga — Ruhe & Herzenswärme
+  { id: 'yg-lotus', label: 'Lotusblüte', category: 'Yoga', kind: 'symbol', color: '#4E7D6A' },
+  { id: 'yg-meditation', label: 'Achtsamkeit', category: 'Yoga', kind: 'symbol', color: '#5A7B6B' },
+  { id: 'yg-om', label: 'Om-Symbol', category: 'Yoga', kind: 'symbol', color: '#B88446' },
+  { id: 'yg-sonne-mond', label: 'Sonne & Mond', category: 'Yoga', kind: 'symbol', color: '#C68F46' },
+  { id: 'badge-yg-namaste', label: 'Namasté', category: 'Yoga', kind: 'badge', displayText: 'Namasté, mein Herz', color: '#2F5446', bg: '#EEF4EF' },
+  { id: 'badge-yg-atem', label: 'Du bist meine Ruhe', category: 'Yoga', kind: 'badge', displayText: 'Du bist meine Ruhe ✦', color: '#F5F7F2', bg: '#456D5C' },
+
+  // Weihnachten — Festlich & Kuschelig
+  { id: 'xm-mistelzweig', label: 'Mistelzweig', category: 'Weihnachten', kind: 'symbol', color: '#235E3C' },
+  { id: 'xm-tanne', label: 'Weihnachtsbaum', category: 'Weihnachten', kind: 'symbol', color: '#1E5636' },
+  { id: 'xm-lebkuchen', label: 'Lebkuchenherz', category: 'Weihnachten', kind: 'symbol', color: '#9E5B32' },
+  { id: 'xm-rentier', label: 'Süßes Rentier', category: 'Weihnachten', kind: 'symbol', color: '#8C5430' },
+  { id: 'xm-geschenk', label: 'Liebesgeschenk', category: 'Weihnachten', kind: 'symbol', color: '#A31F2C' },
+  { id: 'badge-xm-frohe', label: 'Frohe Weihnachten', category: 'Weihnachten', kind: 'badge', displayText: 'Frohe Weihnachten ♥', color: '#FBF0D4', bg: '#8E1B24' },
+  { id: 'badge-xm-mistel', label: 'Unterm Mistelzweig', category: 'Weihnachten', kind: 'badge', displayText: 'Kuss unterm Mistelzweig', color: '#F4E4BA', bg: '#1B4A32' },
+
+  // Jahreszeiten — Frühling, Sommer, Herbst & Winter
+  { id: 'sn-kirschbluete', label: 'Kirschblüte (Frühling)', category: 'Jahreszeiten', kind: 'symbol', color: '#E0789C' },
+  { id: 'sn-schmetterling', label: 'Schmetterling (Frühling)', category: 'Jahreszeiten', kind: 'symbol', color: '#D46E9B' },
+  { id: 'sn-tulpe', label: 'Tulpe (Frühling)', category: 'Jahreszeiten', kind: 'symbol', color: '#D94B72' },
+  { id: 'sn-sonne', label: 'Sonne (Sommer)', category: 'Jahreszeiten', kind: 'symbol', color: '#EFA320' },
+  { id: 'sn-muschel', label: 'Herz-Muschel (Sommer)', category: 'Jahreszeiten', kind: 'symbol', color: '#E38A78' },
+  { id: 'sn-eis', label: 'Sommer-Eis (Sommer)', category: 'Jahreszeiten', kind: 'symbol', color: '#F0759A' },
+  { id: 'sn-ahornblatt', label: 'Ahornblatt (Herbst)', category: 'Jahreszeiten', kind: 'symbol', color: '#C45320' },
+  { id: 'sn-kuerbis', label: 'Kuschel-Kürbis (Herbst)', category: 'Jahreszeiten', kind: 'symbol', color: '#DF6E24' },
+  { id: 'sn-herbsttee', label: 'Herbst-Tee (Herbst)', category: 'Jahreszeiten', kind: 'symbol', color: '#9E4B28' },
+  { id: 'sn-schneeflocke', label: 'Schneeflocke (Winter)', category: 'Jahreszeiten', kind: 'symbol', color: '#4E8AC2' },
+  { id: 'sn-schneemann', label: 'Schneemann (Winter)', category: 'Jahreszeiten', kind: 'symbol', color: '#3B6F9C' },
+  { id: 'sn-faeustlinge', label: 'Fäustlinge (Winter)', category: 'Jahreszeiten', kind: 'symbol', color: '#C6384B' },
+  { id: 'badge-sn-fruehling', label: 'Frühlingsgefühle', category: 'Jahreszeiten', kind: 'badge', displayText: 'Frühlingsgefühle mit dir', color: '#A33E62', bg: '#FDF0F5' },
+  { id: 'badge-sn-sommer', label: 'Mein Sonnenschein', category: 'Jahreszeiten', kind: 'badge', displayText: 'Mein Sonnenschein ☀', color: '#8A480E', bg: '#FFF4D4' },
+  { id: 'badge-sn-herbst', label: 'Goldene Zeit', category: 'Jahreszeiten', kind: 'badge', displayText: 'Goldene Herbstzeit ♥', color: '#FAF0E2', bg: '#9C421A' },
+  { id: 'badge-sn-winter', label: 'Du wärmst mein Herz', category: 'Jahreszeiten', kind: 'badge', displayText: 'Du wärmst mein Herz ❄', color: '#F2F8FF', bg: '#2B567D' },
+
   // Harry Potter — Süß & Verliebt
   { id: 'hp-harry', label: 'Verliebter Harry', category: 'Harry Potter', kind: 'symbol', color: '#8F1922' },
   { id: 'hp-hermine', label: 'Verliebte Hermine', category: 'Harry Potter', kind: 'symbol', color: '#7D3A28' },

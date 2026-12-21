@@ -1013,12 +1013,13 @@ export function LetterEditorView({
 
             <div>
               <h3 className="text-sm font-semibold mb-2.5">Schriftstil im Brief</h3>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     { id: 'serif', label: 'Klassisch', sample: 'Aa', cls: 'font-display' },
                     { id: 'italic', label: 'Poetisch', sample: 'Aa', cls: 'font-display italic' },
                     { id: 'sans', label: 'Minimal', sample: 'Aa', cls: 'font-ui' },
+                    { id: 'lovecraft', label: 'Lovecraft', sample: 'Aa', cls: 'font-lovecraft' },
                   ] as const
                 ).map((font) => (
                   <button
@@ -1395,6 +1396,10 @@ export function LetterEditorView({
                 {(
                   [
                     'Alle',
+                    'H.P. Lovecraft',
+                    'Yoga',
+                    'Weihnachten',
+                    'Jahreszeiten',
                     'Harry Potter',
                     'Pokémon',
                     'Lust & Sexy',
@@ -1725,6 +1730,23 @@ export function LetterEditorView({
                 />
               </div>
 
+              {settings?.gmailNotice && (
+                <div
+                  className="rounded-lg border p-3 flex items-start gap-2 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  <Mail
+                    className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                    style={{ color: 'var(--accent)' }}
+                  />
+                  <span>{settings.gmailNotice}</span>
+                </div>
+              )}
+
               {!settings?.smtp.configured && (
                 <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
                   Hinweis: Es ist noch kein SMTP-Server hinterlegt. Du kannst den Brief trotzdem sofort versiegeln und als Link teilen – oder SMTP jederzeit unter Einstellungen eintragen.
@@ -1956,6 +1978,23 @@ export function LetterEditorView({
                 )}
               </div>
             </div>
+
+            {settings?.gmailNotice && (
+              <div
+                className="rounded-lg border p-3 flex items-start gap-2 text-xs leading-relaxed"
+                style={{
+                  borderColor: 'var(--border)',
+                  backgroundColor: 'var(--surface)',
+                  color: 'var(--ink-muted)',
+                }}
+              >
+                <Mail
+                  className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                  style={{ color: 'var(--accent)' }}
+                />
+                <span>{settings.gmailNotice}</span>
+              </div>
+            )}
 
             {errorMsg && (
               <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-700 dark:text-red-300">

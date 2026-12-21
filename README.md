@@ -1,41 +1,44 @@
-# Liebespost — Digitales Liebesbrief- & Foto-Atelier
+# Liebespost — Digitales Familien-Atelier für Liebesbriefe & Erinnerungen
 
-**Liebespost** ist eine minimalistische, liebevoll gestaltete und vollständig **selbst-hostbare Webanwendung im Docker-Container** (komplett auf Deutsch). Sie verbindet die Haptik handgeschriebener Liebesbriefe mit modernem Self-Hosting: Briefe verfassen, mit Briefmarken und virtuellem Wachssiegel verschließen, personalisierte Gedichte per KI dichten lassen, eigene Liebesfotos als Polaroids gestalten und alles sofort, zum Wunschtermin per E-Mail oder als geheimen Link an deinen Lieblingsmenschen zustellen.
+**Liebespost** ist eine liebevoll gestaltete, vollständig **selbst-hostbare Webanwendung im Docker-Container** (komplett auf Deutsch) – optimiert für den Betrieb auf einem eigenen Server oder **UGREEN NAS**. Sie verbindet die Haptik handgeschriebener Liebesbriefe mit modernem Self-Hosting: Briefe in vielen Themenwelten gestalten, mit Briefmarken, drehbaren Stickern und virtuellem Wachssiegel verschließen, personalisierte Gedichte per KI dichten lassen, eigene Liebesfotos als Polaroids veredeln und alles sofort, zur Wunsch-Uhrzeit per E-Mail oder als geheimen Link zustellen.
 
 ---
 
 ## Funktionen im Überblick
 
+- **Familien-Konten & Pflicht-2FA**:
+  - Eigenes Login- und Registrierungssystem, damit mehrere Familienmitglieder die App parallel nutzen können – jedes Konto erhält seinen eigenen, strikt getrennten Postkasten (eigene Briefe, Fotos und Benachrichtigungen).
+  - **Verpflichtende Zwei-Faktor-Authentifizierung (TOTP)** für alle Konten: Bei der Registrierung wird lokal ein QR-Code (plus manueller Schlüssel) für Google Authenticator, Apple Passwörter, Authy oder 1Password erzeugt und per 6-stelligem Code bestätigt.
+  - Das erste registrierte Konto wird automatisch **Familien-Admin** und kann neue Registrierungen öffnen/sperren, Familienmitglieder einsehen, den zentralen SMTP-Versand verwalten und Datenbank-Backups anstoßen.
 - **Liebesbrief-Atelier mit Live-Vorschau**:
   - Umschaltbar zwischen **Briefpapier-Ansicht** und **Umschlag-Vorschau**.
-  - **6 Briefpapiere** (Büttenpapier Creme, Rosé-Seidenpapier, Samtschwarz & Gold, Bordeaux-Samt, Naturleinen, Terrakotta), **5 Umgebungs-Hintergründe** und **5 Rahmen-Stile**.
-  - **Briefmarken-Vorschau & Poststempel**: 8 romantische und sinnliche Briefmarken-Designs mit vergrößerter Detail-Vorschau und frei wählbarem Ort im Poststempel.
-  - **Virtuelles Wachssiegel**: 6 Wachsfarben, 7 Siegel-Prägungen (inkl. eigener Initialen) und interaktives Siegel-Brechen beim Öffnen.
-  - **Sticker & Liebesfotos**: 14 geschmackvolle Sticker rund um Liebe & Sinnlichkeit (direkt auf dem Brief verschiebbar) sowie beigelegte Polaroids aus dem Foto-Studio.
+  - **Themenwelten & 1-Klick-Vorlagen**: Neben romantischen Klassikern jetzt inklusive vollständiger Designs (Papier, Hintergrund, Rahmen, Briefmarke, Wachssiegel & Sticker) für **Harry Potter**, **Pokémon**, **H.P. Lovecraft** (mit eigener **Lovecraft-Schriftart**), **Yoga**, **Weihnachten** sowie die vier Jahreszeiten **Frühling**, **Sommer**, **Herbst** und **Winter**.
+  - **Drehbare Sticker auf Brief & Kuvert**: Sticker lassen sich frei auf Briefpapier **und** Umschlag platzieren, verschieben, skalieren und stufenlos drehen.
+  - **Briefmarken-Vorschau & Poststempel**: Detail-Vorschau mit frei wählbarem Ort im Poststempel sowie virtuelles Wachssiegel mit wählbarer Wachsfarbe, Prägung und eigenen Initialen.
 - **Integriertes KI-Gedicht-Atelier**:
   - Generiert personalisierte deutsche Liebesgedichte über die Google Gemini API – anpassbar nach Partnername, Stimmung, Versform, Länge, Anlass und persönlichen Erinnerungen.
 - **Liebesfoto-Studio**:
-  - Eigene Fotos hochladen und mit Rahmen (klassisches Polaroid, Nacht-Polaroid, 35mm-Filmstreifen, Gold-Atelier, Liebes-Postkarte), Stimmungs-Filtern, Helligkeit/Kontrast/Wärme, Handschrift-Notiz und Stickern veredeln – speicherbar, als PNG exportierbar und direkt in Briefe einlegbar.
-- **Hintergrund-E-Mail-Versand & Automatische Zustellung**:
-  - Sofortversand oder geplanter **Terminversand** über deinen eigenen SMTP-Server (ein integrierter Hintergrund-Scheduler stellt geplante Briefe automatisch zu).
-  - Integrierte **HTML-E-Mail-Vorschau** und **Test-E-Mail-Funktion** in den Einstellungen.
-- **Teilbare Links & Öffnungs-Benachrichtigungen**:
-  - Jeder Brief erhält einen eindeutigen Link (`/brief/<token>`).
-  - Sobald dein Partner das Wachssiegel bricht, erhältst du sowohl eine **In-App-Benachrichtigung** im Postkasten als auch eine **E-Mail-Benachrichtigung**.
-  - **Partner-Antwort ohne Login**: Auf der geöffneten Briefseite kann dein Partner direkt eine kleine Liebes-Antwort samt Reaktion zurück in deinen Postkasten senden.
-- **Privatsphäre & Zeitkapsel**:
-  - Passwortgeschützter Postkasten (per Umgebungsvariable oder Ersteinrichtung im Browser).
-  - Optionale **Brief-PIN** für einzelne Links sowie optionale **Zeitkapsel-Sperre** (*„Erst öffnen ab …“*).
-- **Drei umschaltbare Designs**:
+  - Eigene Fotos hochladen und mit Rahmen (Polaroid, Nacht-Polaroid, 35mm-Filmstreifen, Gold-Atelier, Liebes-Postkarte), Filtern, Handschrift-Notiz und Stickern veredeln – speicherbar, als PNG exportierbar und direkt in Briefe einlegbar.
+- **Sofort- & Terminversand mit Gmail-Absender-Hinweis**:
+  - Direkt beim Versiegeln lassen sich **Empfänger-E-Mail-Adresse** sowie **Datum & Wunsch-Uhrzeit** für die automatische Zustellung wählen (ein integrierter Hintergrund-Scheduler versendet geplante Briefe pünktlich).
+  - Transparenter **Hinweis auf den E-Mail-Versand über deine private Gmail-Adresse** im Login, im Versand-Dialog, in den Einstellungen sowie in der Fußzeile jeder versendeten E-Mail (über `GMAIL_SENDER_NOTICE` individuell anpassbar).
+  - Integrierte **HTML-E-Mail-Vorschau** und **Test-E-Mail-Funktion** für den Admin.
+- **Teilbare Links, Zeitkapsel & Öffnungs-Benachrichtigungen**:
+  - Jeder Brief erhält einen eindeutigen Link (`/brief/<token>`), optional geschützt durch eine **Brief-PIN** und/oder eine **Zeitkapsel-Sperre** (*„Erst öffnen ab …“*).
+  - Sobald der Empfänger das Wachssiegel bricht, erhält der Absender eine **In-App-** sowie eine **E-Mail-Benachrichtigung** und kann direkt eine kleine Antwort samt Reaktion entgegennehmen (ohne Login für den Empfänger).
+- **MariaDB als Hauptdatenbank + SQLite als Live-Backup**:
+  - Verbindet sich direkt mit deinem bestehenden **MariaDB-Server** und spiegelt Schreibvorgänge automatisch in eine lokale **SQLite-Datenbank** (`/app/data/liebespost.db`).
+  - Ist MariaDB nicht konfiguriert oder vorübergehend nicht erreichbar, fällt die App nahtlos auf SQLite zurück. In den Admin-Einstellungen lässt sich zusätzlich jederzeit eine vollständige **MariaDB-zu-SQLite-Sicherung** anstoßen.
+- **Drei umschaltbare App-Stimmungen**:
   - *Briefpapier-Atelier* (Creme, Bordeaux & Gold), *Sinnliches Nacht-Atelier* (Samtschwarz, Tiefrot & Roségold) und *Zartes Editorial* (Elfenbein, Terrakotta & Tinte).
 
 ---
 
-## Schnellstart mit Docker (Empfohlen)
+## Schnellstart mit Docker (Server & UGREEN NAS)
 
-Voraussetzungen: **Docker** und **Docker Compose** auf deinem Server, NAS oder Rechner.
+Voraussetzungen: **Docker** und **Docker Compose** (z. B. über die Docker-App auf dem UGREEN NAS oder per SSH).
 
-### 1. Repository klonen & Umgebungsvariablen anlegen
+### 1. Projekt vorbereiten & `.env` anlegen
 
 ```bash
 git clone <DEINE-REPO-URL> liebespost
@@ -43,7 +46,7 @@ cd liebespost
 cp .env.example .env
 ```
 
-Bearbeite die Datei `.env` nach deinen Wünschen (siehe Tabelle unten). Alle Angaben außer einem optionalen `GEMINI_API_KEY` für KI-Gedichte lassen sich bei Bedarf auch direkt über die App-Oberfläche konfigurieren.
+Trage in der `.env` (oder direkt als Umgebungsvariablen im Docker-Projekt deines UGREEN NAS) deine Werte für MariaDB, SMTP (z. B. Gmail mit App-Passwort) und optional `GEMINI_API_KEY` ein.
 
 ### 2. Container bauen und starten
 
@@ -51,15 +54,21 @@ Bearbeite die Datei `.env` nach deinen Wünschen (siehe Tabelle unten). Alle Ang
 docker compose up -d --build
 ```
 
-Die Anwendung ist danach unter **`http://localhost:3000`** (bzw. unter deiner konfigurierten Domain hinter einem Reverse Proxy wie Caddy, Traefik oder Nginx) erreichbar.
+Die Anwendung ist danach unter **`http://<NAS-IP>:3000`** (bzw. unter deiner Domain hinter einem Reverse Proxy wie Caddy, Traefik oder Nginx) erreichbar.
 
-### 3. Container aktualisieren oder stoppen
+### 3. Erster Start (Familien-Admin & Pflicht-2FA)
+
+1. Öffne die App im Browser und erstelle das erste Konto – es erhält automatisch die Rolle **Familien-Admin**.
+2. Scanne den angezeigten **2FA-QR-Code** mit deiner Authenticator-App und bestätige den 6-stelligen Code.
+3. Weitere Familienmitglieder können anschließend eigene Konten (ebenfalls mit Pflicht-2FA) anlegen. Über **Einstellungen → Familien-Konten & Registrierung** kannst du neue Registrierungen jederzeit wieder schließen.
+
+### 4. Logs ansehen oder Container stoppen
 
 ```bash
-# Logs ansehen
+# Logs verfolgen
 docker compose logs -f
 
-# Stoppen
+# Container stoppen
 docker compose down
 ```
 
@@ -70,28 +79,32 @@ docker compose down
 | Variable | Pflicht | Beschreibung |
 | :--- | :---: | :--- |
 | `APP_URL` | Empfohlen | Öffentliche URL deiner Instanz (z. B. `https://liebespost.meinedomain.de`) für Links in versendeten E-Mails. |
-| `MAILBOX_PASSWORD` | Optional | Festes Passwort für den Postkasten. Bleibt es leer, legst du beim ersten Aufruf im Browser ein eigenes Passwort fest. |
-| `GEMINI_API_KEY` | Optional | API-Schlüssel für das KI-Gedicht-Atelier (Google Gemini). Ohne Schlüssel funktionieren alle übrigen Brief- und Fotofunktionen weiterhin uneingeschränkt. |
-| `SMTP_HOST` | Optional | Hostname deines SMTP-Servers (z. B. `smtp.gmail.com` oder dein eigener Mailserver). Alternativ auch in den App-Einstellungen eintragbar. |
-| `SMTP_PORT` | Optional | SMTP-Port (Standard: `587`, für direktes SSL/TLS meist `465`). |
+| `MARIADB_HOST` | Optional | Hostname oder IP deines MariaDB-Servers (z. B. NAS-IP oder Docker-Container-Name). Bleibt es leer, nutzt die App direkt SQLite. |
+| `MARIADB_PORT` | Optional | Port deines MariaDB-Servers (Standard: `3306`). |
+| `MARIADB_USER` | Optional | MariaDB-Benutzername (Standard: `liebespost`). |
+| `MARIADB_PASSWORD` | Optional | Passwort für den MariaDB-Benutzer. |
+| `MARIADB_DATABASE` | Optional | Name der MariaDB-Datenbank (Standard: `liebespost`, wird bei ausreichenden Rechten automatisch angelegt). |
+| `SMTP_HOST` | Optional | Hostname deines SMTP-Servers (z. B. `smtp.gmail.com`). Alternativ als Admin in den App-Einstellungen eintragbar. |
+| `SMTP_PORT` | Optional | SMTP-Port (Standard: `587` für STARTTLS, `465` für direktes SSL/TLS). |
 | `SMTP_SECURE` | Optional | `true` für SSL/TLS (Port 465), `false` für STARTTLS (Port 587). |
-| `SMTP_USER` | Optional | Benutzername für die SMTP-Anmeldung. |
-| `SMTP_PASS` | Optional | Passwort bzw. App-Passwort für die SMTP-Anmeldung. |
-| `SMTP_FROM` | Optional | Absenderadresse, z. B. `Liebespost <briefe@deinedomain.de>`. |
-| `DATA_DIR` | Optional | Speicherpfad für SQLite-Datenbank und Fotos (im Docker-Container standardmäßig `/app/data`). |
+| `SMTP_USER` | Optional | SMTP-Benutzername (z. B. deine Gmail-Adresse). |
+| `SMTP_PASS` | Optional | SMTP-Passwort bzw. **Google App-Passwort** (bei Gmail mit 2-Faktor-Schutz erforderlich). |
+| `SMTP_FROM` | Optional | Absender-Anzeige, z. B. `Liebespost <deine.adresse@gmail.com>`. |
+| `GMAIL_SENDER_NOTICE` | Optional | Eigener Hinweistext zum Versand über deine private Gmail-Adresse (erscheint in Login, Versand-Dialog, Einstellungen & E-Mails). |
+| `GEMINI_API_KEY` | Optional | API-Schlüssel für das KI-Gedicht-Atelier (Google Gemini). Ohne Schlüssel funktionieren alle übrigen Brief- und Fotofunktionen uneingeschränkt. |
+| `DATA_DIR` | Optional | Speicherpfad für das lokale SQLite-Backup und hochgeladene Fotos (im Docker-Container standardmäßig `/app/data`). |
 
-> **Hinweis:** Gesetzte Umgebungsvariablen (`MAILBOX_PASSWORD` und `SMTP_*`) haben aus Sicherheitsgründen stets Vorrang vor den Einstellungen in der Datenbank.
+> **Hinweis:** Über Umgebungsvariablen gesetzte `SMTP_*`-Werte haben aus Sicherheitsgründen stets Vorrang vor den SMTP-Einstellungen in der Datenbank.
 
 ---
 
-## Datenspeicherung & Backup
+## Datenspeicherung, MariaDB & SQLite-Backup
 
-Alle Briefe, Einstellungen, Benachrichtigungen, Partner-Antworten und hochgeladenen Liebesfotos liegen lokal im Docker-Volume **`liebespost_data`** (gemountet unter `/app/data`):
+- **MariaDB (Primär)**: Speichert Benutzerkonten, 2FA-Konfigurationen, Briefe, Antworten, Fotos-Metadaten, Benachrichtigungen und Einstellungen, sobald `MARIADB_HOST` gesetzt ist.
+- **SQLite-Backup & Fallback (`/app/data/liebespost.db`)**: Wird automatisch im Docker-Volume **`liebespost_data`** geführt. Schreibvorgänge werden live gespiegelt; zusätzlich kann der Admin unter *Einstellungen → MariaDB & SQLite-Backup* jederzeit eine vollständige Synchronisierung auslösen.
+- **Liebesfotos (`/app/data/uploads/`)**: Hochgeladene und gestaltete Fotos liegen dauerhaft im Docker-Volume `liebespost_data`.
 
-- `/app/data/liebespost.db` — SQLite-Datenbank
-- `/app/data/uploads/` — Gestaltete & gespeicherte Liebesfotos
-
-Um ein Backup anzulegen, reicht es, dieses Volume bzw. das eingebundene Host-Verzeichnis regelmäßig zu sichern.
+Für ein vollständiges Offline-Backup genügt es, das Volume `liebespost_data` (bzw. `/app/data`) regelmäßig zu sichern.
 
 ---
 
@@ -115,13 +128,14 @@ Die App startet auf `http://localhost:3000`. Weitere hilfreiche Skripte:
 
 ## Sicherheit & Datenschutz
 
-- **100 % Self-Hosted**: Keine externen Cloud-Datenbanken – eure Briefe und Fotos bleiben auf deinem eigenen Server.
-- **Server-seitige Geheimnisse**: `GEMINI_API_KEY`, `MAILBOX_PASSWORD` und `SMTP_PASS` verlassen niemals den Server.
-- **Starke Verschlüsselung für Zugänge**: Postkasten-Passwort und Brief-PINs werden serverseitig mit `scrypt` und zufälligem Salt gehasht.
-- **Geschützte Inhalte**: Geteilte Brief-Links liefern den eigentlichen Briefinhalt und angehängte Fotos erst nach erfolgreicher PIN- und Zeitkapsel-Prüfung aus.
+- **100 % Self-Hosted**: Keine externen Cloud-Datenbanken – eure Briefe, Konten und Fotos bleiben auf deinem eigenen Server bzw. NAS.
+- **Pflicht-2FA & Brute-Force-Schutz**: Jedes Familienkonto erfordert TOTP-2FA mit lokal erzeugtem QR-Code, Schutz vor Code-Wiederverwendung und Begrenzung fehlgeschlagener Anmeldeversuche.
+- **Strikte Kontotrennung**: Alle Briefe, Fotos und Benachrichtigungen sind serverseitig an die jeweilige Benutzer-ID gebunden; Admin-Funktionen sind rollenbasiert abgesichert.
+- **Sichere Speicherung**: Passwörter und Brief-PINs werden mit `scrypt` und zufälligem Salt gehasht, alle SQL-Abfragen sind parametrisiert, und Geheimnisse (`GEMINI_API_KEY`, `SMTP_PASS`, `MARIADB_PASSWORD`) verlassen niemals den Server.
+- **Geschützte Brief-Links**: Geteilte Links geben den eigentlichen Briefinhalt und angehängte Fotos erst nach erfolgreicher PIN- und Zeitkapsel-Prüfung frei.
 
 ---
 
 ## Lizenz
 
-Private Nutzung & Self-Hosting. Passe das Projekt nach Belieben an eure gemeinsamen Wünsche an.
+Private Nutzung & Self-Hosting. Passe das Projekt nach Belieben für dich und deine Familie an.

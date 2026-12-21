@@ -168,6 +168,181 @@ function FrameOverlay({ frameId, color }: { frameId: string; color: string }) {
     );
   }
 
+  if (frameId === 'lovecraft-eldritch') {
+    const eldritch = '#1F4D3F';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[2px]"
+          style={{ borderColor: `${eldritch}88` }}
+        />
+        <div
+          className="absolute inset-2 border border-dashed rounded-[1px]"
+          style={{ borderColor: `${eldritch}55` }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs font-lovecraft tracking-[0.22em]"
+          style={{ color: eldritch }}
+        >
+          ✦ ✶ ✦
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2 text-xs font-lovecraft tracking-[0.22em]"
+          style={{ color: eldritch }}
+        >
+          ✦ ✶ ✦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'yoga-lotusrahmen') {
+    const sage = '#4D7B6A';
+    return (
+      <div className="pointer-events-none absolute inset-4">
+        <div
+          className="absolute inset-0 border rounded-lg"
+          style={{ borderColor: `${sage}66` }}
+        />
+        <div
+          className="absolute inset-2 border rounded-md"
+          style={{ borderColor: `${sage}33` }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-3 text-xs tracking-widest"
+          style={{ color: sage }}
+        >
+          ❁ ॐ ❁
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 text-xs tracking-widest"
+          style={{ color: sage }}
+        >
+          ❁ ✦ ❁
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'weihnachten-mistel') {
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: '#8E1B2488' }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: '#C59A4688' }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-[0.2em]"
+          style={{ color: '#B5842A' }}
+        >
+          ★ ❄ ★
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-[0.2em]"
+          style={{ color: '#1E4F37' }}
+        >
+          ✦ ♥ ✦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'fruehling-blueten') {
+    const blossom = '#C85A7C';
+    return (
+      <div className="pointer-events-none absolute inset-4">
+        <div
+          className="absolute inset-0 border rounded-md"
+          style={{ borderColor: `${blossom}66` }}
+        />
+        {['top-1 left-1.5', 'top-1 right-1.5', 'bottom-1 left-1.5', 'bottom-1 right-1.5'].map((pos) => (
+          <span
+            key={pos}
+            className={`absolute ${pos} text-xs`}
+            style={{ color: blossom }}
+          >
+            ✿
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  if (frameId === 'sommer-sonnenstrahl') {
+    const sun = '#D97822';
+    return (
+      <div className="pointer-events-none absolute inset-4">
+        <div
+          className="absolute inset-0 border-2 rounded-md"
+          style={{ borderColor: `${sun}66` }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-widest"
+          style={{ color: sun }}
+        >
+          ☀ ✦ ☀
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-widest"
+          style={{ color: '#2F8CB5' }}
+        >
+          〰 ♥ 〰
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'herbst-laubrahmen') {
+    const copper = '#A8491D';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: `${copper}77` }}
+        />
+        <div
+          className="absolute inset-1.5 border border-dashed rounded-[2px]"
+          style={{ borderColor: '#C98A3266' }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-widest"
+          style={{ color: copper }}
+        >
+          ❦ ✦ ❦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'winter-eisblume') {
+    const ice = '#3A6E9E';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: `${ice}66` }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: `${ice}38` }}
+        />
+        {['top-1 left-1.5', 'top-1 right-1.5', 'bottom-1 left-1.5', 'bottom-1 right-1.5'].map((pos) => (
+          <span
+            key={pos}
+            className={`absolute ${pos} text-xs`}
+            style={{ color: ice }}
+          >
+            ❄
+          </span>
+        ))}
+      </div>
+    );
+  }
+
   // jugendstil-ecken
   return (
     <div className="pointer-events-none absolute inset-4">
@@ -473,12 +648,17 @@ export function LetterCanvas({
       year: 'numeric',
     }).format(new Date());
 
+  const headingFontClass =
+    design.fontStyle === 'lovecraft' ? 'font-lovecraft' : 'font-display';
+
   const bodyFontClass =
-    design.fontStyle === 'italic'
-      ? 'font-display italic text-[19px] leading-[1.75]'
-      : design.fontStyle === 'sans'
-        ? 'font-ui text-[15px] leading-[1.8]'
-        : 'font-display text-[19px] leading-[1.75]';
+    design.fontStyle === 'lovecraft'
+      ? 'font-lovecraft text-[18px] leading-[1.82]'
+      : design.fontStyle === 'italic'
+        ? 'font-display italic text-[19px] leading-[1.75]'
+        : design.fontStyle === 'sans'
+          ? 'font-ui text-[15px] leading-[1.8]'
+          : 'font-display text-[19px] leading-[1.75]';
 
   return (
     <div
@@ -645,7 +825,7 @@ export function LetterCanvas({
               >
                 {design.postmarkCity || 'Wien'} · {formattedDate}
               </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-medium mt-2 leading-tight">
+              <h2 className={`${headingFontClass} text-3xl sm:text-4xl font-medium mt-2 leading-tight`}>
                 {title || 'Für meinen Lieblingsmenschen'}
               </h2>
             </div>
@@ -656,7 +836,7 @@ export function LetterCanvas({
 
           {/* Salutation */}
           <p
-            className="relative z-10 font-display italic text-xl mb-5"
+            className={`relative z-10 ${headingFontClass} italic text-xl mb-5`}
             style={{ color: paper.accentColor }}
           >
             Liebste/r {recipientName || 'Schatz'},

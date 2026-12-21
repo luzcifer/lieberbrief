@@ -12,7 +12,13 @@ export interface SmtpResolvedConfig {
   from: string;
 }
 
-export function getSmtpConfig(): SmtpResolvedConfig {
+export function getGmailSenderNotice(): string {
+  const custom = process.env.GMAIL_SENDER_NOTICE?.trim();
+  if (custom) return custom;
+  return 'Hinweis zum E-Mail-Versand: Alle E-Mails (Liebesbriefe & Benachrichtigungen) dieser Familien-App werden zentral über meine private Gmail-Adresse versendet.';
+}
+
+export async function getSmtpConfig(): Promise<SmtpResolvedConfig> {
   const envHost = process.env.SMTP_HOST?.trim();
   if (envHost) {
     const port = Number(process.env.SMTP_PORT || '587');
@@ -35,13 +41,13 @@ export function getSmtpConfig(): SmtpResolvedConfig {
     };
   }
 
-  const dbHost = getSetting('smtp_host')?.trim() || '';
+  const dbHost = (await getSetting('smtp_host'))?.trim() || '';
   if (dbHost) {
-    const port = Number(getSetting('smtp_port') || '587');
-    const secure = getSetting('smtp_secure') === 'true' || port === 465;
-    const user = getSetting('smtp_user')?.trim() || '';
-    const pass = getSetting('smtp_pass') || '';
-    const from = getSetting('smtp_from')?.trim() || user || 'liebespost@localhost';
+    const port = Number((await getSetting('smtp_port')) || '587');
+    const secure = (await getSetting('smtp_secure')) === 'true' || port === 465;
+    const user = (await getSetting('smtp_user'))?.trim() || '';
+    const pass = (await getSetting('smtp_pass')) || '';
+    const from = (await getSetting('smtp_from'))?.trim() || user || 'liebespost@localhost';
     return {
       source: 'db',
       configured: true,
@@ -100,6 +106,7 @@ export function buildLetterEmailHtml(params: {
   const title = escapeHtml(params.title || 'Ein geheimer Liebesbrief');
   const shareUrl = escapeHtml(params.shareUrl);
   const city = escapeHtml(params.postmarkCity || 'Liebespost');
+  const gmailNotice = escapeHtml(getGmailSenderNotice());
 
   const pinNote = params.hasPin
     ? `<p style="margin:16px 0 0;font-size:13px;color:#7a655c;">Dieser Brief ist mit einer privaten Brief-PIN geschützt.</p>`
@@ -146,9 +153,12 @@ export function buildLetterEmailHtml(params: {
         </td>
       </tr>
       <tr>
-        <td style="padding:18px 36px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:12px;color:#7e6b62;">
+        <td style="padding:18px 36px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:12px;color:#7e6b62;line-height:1.55;">
           Falls der Button nicht funktioniert, öffne diesen Link direkt:<br />
           <a href="${shareUrl}" style="color:#7a1f30;word-break:break-all;">${shareUrl}</a>
+          <div style="margin-top:12px;padding-top:10px;border-top:1px solid #e4d8c8;font-size:11px;color:#8e7a70;">
+            ${gmailNotice}
+          </div>
         </td>
       </tr>
     </table>
@@ -167,12 +177,13 @@ export function buildOpenNotificationEmailHtml(params: {
   const title = escapeHtml(params.title || 'Dein Liebesbrief');
   const openedAt = escapeHtml(formatDateGerman(params.openedAt));
   const mailboxUrl = escapeHtml(params.mailboxUrl);
+  const gmailNotice = escapeHtml(getGmailSenderNotice());
 
   return `<!doctype html>
 <html lang="de">
   <head><meta charset="utf-8" /></head>
   <body style="margin:0;padding:32px 16px;background-color:#faf6f0;font-family:Georgia,'Times New Roman',serif;color:#241a18;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;overflow:hidden;">
       <tr>
         <td style="padding:30px 32px;text-align:center;">
           <div style="font-size:12px;letter-spacing:0.16em;color:#8c6a4a;text-transform:uppercase;font-family:Arial,sans-serif;">
@@ -188,6 +199,11 @@ export function buildOpenNotificationEmailHtml(params: {
           <a href="${mailboxUrl}" style="display:inline-block;padding:12px 24px;background-color:#7a1f30;color:#fffaf4;text-decoration:none;border-radius:8px;font-family:Arial,sans-serif;font-size:13px;font-weight:600;">
             Zum Postkasten
           </a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 28px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:11px;color:#8e7a70;">
+          ${gmailNotice}
         </td>
       </tr>
     </table>
@@ -207,12 +223,13 @@ export function buildPartnerReplyEmailHtml(params: {
   const reaction = escapeHtml(params.reaction || '♥');
   const message = escapeHtml(params.message).replace(/\n/g, '<br />');
   const mailboxUrl = escapeHtml(params.mailboxUrl);
+  const gmailNotice = escapeHtml(getGmailSenderNotice());
 
   return `<!doctype html>
 <html lang="de">
   <head><meta charset="utf-8" /></head>
   <body style="margin:0;padding:32px 16px;background-color:#faf6f0;font-family:Georgia,'Times New Roman',serif;color:#241a18;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;overflow:hidden;">
       <tr>
         <td style="padding:30px 32px;text-align:center;">
           <div style="font-size:12px;letter-spacing:0.16em;color:#8c6a4a;text-transform:uppercase;font-family:Arial,sans-serif;">
@@ -232,6 +249,11 @@ export function buildPartnerReplyEmailHtml(params: {
           </a>
         </td>
       </tr>
+      <tr>
+        <td style="padding:14px 28px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:11px;color:#8e7a70;">
+          ${gmailNotice}
+        </td>
+      </tr>
     </table>
   </body>
 </html>`;
@@ -243,7 +265,7 @@ export async function sendMail(params: {
   html: string;
   text: string;
 }): Promise<{ ok: boolean; status: 'sent' | 'skipped_no_smtp' | 'failed'; error?: string }> {
-  const cfg = getSmtpConfig();
+  const cfg = await getSmtpConfig();
   if (!cfg.configured || !cfg.host) {
     return {
       ok: false,
@@ -262,12 +284,14 @@ export async function sendMail(params: {
       greetingTimeout: 10000,
     });
 
+    const fullText = `${params.text}\n\n---\n${getGmailSenderNotice()}`;
+
     await transporter.sendMail({
       from: cfg.from,
       to: params.to,
       subject: params.subject,
       html: params.html,
-      text: params.text,
+      text: fullText,
     });
 
     return { ok: true, status: 'sent' };

@@ -28,8 +28,13 @@ export function StickerVisual({ stickerId, compact = false }: StickerVisualProps
   }
 
   const isCharacterSticker =
-    sticker.id.startsWith('hp-') || sticker.id.startsWith('pk-');
-  const size = isCharacterSticker ? (compact ? 44 : 68) : compact ? 34 : 52;
+    sticker.id.startsWith('hp-') ||
+    sticker.id.startsWith('pk-') ||
+    sticker.id.startsWith('lc-') ||
+    sticker.id.startsWith('yg-') ||
+    sticker.id.startsWith('xm-') ||
+    sticker.id.startsWith('sn-');
+  const size = isCharacterSticker ? (compact ? 44 : 66) : compact ? 34 : 52;
 
   return (
     <svg
@@ -661,6 +666,383 @@ export function StickerVisual({ stickerId, compact = false }: StickerVisualProps
           <path d="M32 30 C41 20 52 22 50 31 C48 37 39 36 32 30 Z" fill={sticker.color} fillOpacity="0.2" />
           <path d="M31 32 C26 42 22 48 18 54" />
           <path d="M33 32 C38 42 42 48 46 54" />
+        </g>
+      )}
+
+      {/* ================= H.P. LOVECRAFT — KOSMISCH & VERLIEBT ================= */}
+
+      {sticker.id === 'lc-cthulhu' && (
+        <g>
+          {/* Little Bat Wings */}
+          <path d="M18 35 C9 30 8 40 13 45 C16 42 19 42 21 43 Z" fill="#1F5C4A" stroke="#0F2E25" strokeWidth="1.4" />
+          <path d="M46 35 C55 30 56 40 51 45 C48 42 45 42 43 43 Z" fill="#1F5C4A" stroke="#0F2E25" strokeWidth="1.4" />
+          {/* Chibi Cthulhu Body & Head */}
+          <ellipse cx="32" cy="45" rx="11.5" ry="9" fill="#2F7D64" stroke="#0F2E25" strokeWidth="1.5" />
+          <ellipse cx="32" cy="29" rx="14.5" ry="12.5" fill="#358C70" stroke="#0F2E25" strokeWidth="1.6" />
+          {/* Cute Tentacles */}
+          <path d="M23 36 C21 43 19 46 22 48 M28 38 C27 44 26 48 29 49 M36 38 C37 44 38 48 35 49 M41 36 C43 43 45 46 42 48" fill="none" stroke="#358C70" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M23 36 C21 43 19 46 22 48 M28 38 C27 44 26 48 29 49 M36 38 C37 44 38 48 35 49 M41 36 C43 43 45 46 42 48" fill="none" stroke="#0F2E25" strokeWidth="1.2" strokeLinecap="round" />
+          {/* Cute Golden Eyes & Blush */}
+          <circle cx="26.5" cy="28" r="2.9" fill="#F4D36B" stroke="#0F2E25" strokeWidth="1" />
+          <circle cx="37.5" cy="28" r="2.9" fill="#F4D36B" stroke="#0F2E25" strokeWidth="1" />
+          <circle cx="26.5" cy="28" r="1.4" fill="#0D211B" />
+          <circle cx="37.5" cy="28" r="1.4" fill="#0D211B" />
+          <ellipse cx="22" cy="32" rx="2.3" ry="1.3" fill="#F08AA0" opacity="0.82" />
+          <ellipse cx="42" cy="32" rx="2.3" ry="1.3" fill="#F08AA0" opacity="0.82" />
+          {/* Hugging a Bright Heart */}
+          <path d="M32 54 C27.5 50.5 25.5 48.2 25.5 46 C25.5 44.3 26.9 43 28.6 43 C29.9 43 31 43.7 32 44.9 C33 43.7 34.1 43 35.4 43 C37.1 43 38.5 44.3 38.5 46 C38.5 48.2 36.5 50.5 32 54 Z" fill="#D93256" stroke="#FFF" strokeWidth="1.1" />
+          {/* Cosmic Sparkle */}
+          <path d="M49 14 L50 17 L53 18 L50 19 L49 22 L48 19 L45 18 L48 17 Z" fill="#D9AE4E" />
+        </g>
+      )}
+
+      {sticker.id === 'lc-necronomicon' && (
+        <g>
+          <rect x="17" y="14" width="30" height="37" rx="3.5" fill="#463127" stroke="#1E1410" strokeWidth="1.7" />
+          <line x1="22.5" y1="14" x2="22.5" y2="51" stroke="#221712" strokeWidth="1.5" />
+          <rect x="20" y="17" width="24" height="31" rx="2" fill="none" stroke="#C9A86A" strokeWidth="1.1" />
+          <circle cx="34.5" cy="32.5" r="8.5" fill="#1C3D34" stroke="#C9A86A" strokeWidth="1.3" />
+          <path d="M34.5 37.5 C31.2 34.8 29.8 33.2 29.8 31.6 C29.8 30.3 30.8 29.3 32.1 29.3 C33.1 29.3 33.9 29.9 34.5 30.8 C35.1 29.9 35.9 29.3 36.9 29.3 C38.2 29.3 39.2 30.3 39.2 31.6 C39.2 33.2 37.8 34.8 34.5 37.5 Z" fill="#E35675" />
+          <path d="M13 18 L14 20.5 L16.5 21.5 L14 22.5 L13 25 L12 22.5 L9.5 21.5 L12 20.5 Z" fill="#C9A86A" />
+        </g>
+      )}
+
+      {sticker.id === 'lc-tentakel-herz' && (
+        <g>
+          <path
+            d="M32 51 C18 42 13 33 15 24 C17 17 24 15 29 20 C31 22 32 25 32 25 C32 25 33 22 35 20 C40 15 47 17 49 24 C51 33 46 42 32 51 Z"
+            fill="#246B57"
+            fillOpacity="0.2"
+            stroke="#1F5C4E"
+            strokeWidth="4.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          {/* Suction Dots */}
+          <circle cx="19" cy="28" r="1.4" fill="#9FD6BD" />
+          <circle cx="21" cy="35" r="1.4" fill="#9FD6BD" />
+          <circle cx="45" cy="28" r="1.4" fill="#9FD6BD" />
+          <circle cx="43" cy="35" r="1.4" fill="#9FD6BD" />
+          <path d="M32 39 C28.5 36.2 27 34.5 27 32.8 C27 31.4 28.1 30.3 29.5 30.3 C30.5 30.3 31.4 30.9 32 31.8 C32.6 30.9 33.5 30.3 34.5 30.3 C35.9 30.3 37 31.4 37 32.8 C37 34.5 35.5 36.2 32 39 Z" fill="#D93256" />
+        </g>
+      )}
+
+      {sticker.id === 'lc-laterne' && (
+        <g>
+          <path d="M27 16 C27 12 37 12 37 16" fill="none" stroke="#36423E" strokeWidth="2" />
+          <path d="M22 22 L42 22 L39 17 L25 17 Z" fill="#2A3B36" stroke="#182420" strokeWidth="1.4" />
+          <rect x="23" y="22" width="18" height="24" rx="2" fill="#EBF5C6" stroke="#2A3B36" strokeWidth="1.8" />
+          <path d="M32 27 C36 33 37 37 32 41 C27 37 28 33 32 27 Z" fill="#4EB88F" />
+          <path d="M32 31 C34 34 34 36 32 39 C30 36 30 34 32 31 Z" fill="#FFF7C8" />
+          <rect x="21" y="46" width="22" height="5" rx="2" fill="#2A3B36" />
+        </g>
+      )}
+
+      {sticker.id === 'lc-sternenauge' && (
+        <g>
+          <path d="M10 33 C18 21 46 21 54 33 C46 45 18 45 10 33 Z" fill="#E9E4CF" stroke="#1D473C" strokeWidth="2" />
+          <circle cx="32" cy="33" r="9.5" fill="#296B59" stroke="#13332B" strokeWidth="1.5" />
+          <ellipse cx="32" cy="33" rx="3" ry="7.2" fill="#101B19" />
+          <circle cx="29.5" cy="29.5" r="1.8" fill="#F5E1A4" />
+          <path d="M32 10 L33.5 14 L37.5 15.5 L33.5 17 L32 21 L30.5 17 L26.5 15.5 L30.5 14 Z" fill="#C9A24B" />
+          <path d="M32 47 L33.2 50 L36.2 51.2 L33.2 52.4 L32 55.4 L30.8 52.4 L27.8 51.2 L30.8 50 Z" fill="#C9A24B" />
+        </g>
+      )}
+
+      {/* ================= YOGA — RUHE & ACHTSAMKEIT ================= */}
+
+      {sticker.id === 'yg-lotus' && (
+        <g>
+          <circle cx="32" cy="22" r="9" fill="#F2C88B" opacity="0.5" />
+          <path d="M32 17 C26 26 26 38 32 46 C38 38 38 26 32 17 Z" fill="#E89CB4" stroke="#5E4A52" strokeWidth="1.4" />
+          <path d="M32 46 C21 43 15 34 17 24 C24 27 29 34 32 46 Z" fill="#F2B8CB" stroke="#5E4A52" strokeWidth="1.4" />
+          <path d="M32 46 C43 43 49 34 47 24 C40 27 35 34 32 46 Z" fill="#F2B8CB" stroke="#5E4A52" strokeWidth="1.4" />
+          <path d="M32 46 C19 48 11 43 10 36 C18 36 26 39 32 46 Z" fill="#7EA893" stroke="#3B6350" strokeWidth="1.3" />
+          <path d="M32 46 C45 48 53 43 54 36 C46 36 38 39 32 46 Z" fill="#7EA893" stroke="#3B6350" strokeWidth="1.3" />
+          <line x1="14" y1="51" x2="50" y2="51" stroke="#4E7D6A" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'yg-meditation' && (
+        <g>
+          <circle cx="32" cy="32" r="21" fill="#E8F0EB" stroke="#8EB3A0" strokeWidth="1.2" />
+          {/* Serene Lotus-Pose Silhouette */}
+          <circle cx="32" cy="21" r="5.2" fill="#4E7D6A" />
+          <path d="M23 38 C24 30 28 28 32 28 C36 28 40 30 41 38" fill="#4E7D6A" />
+          <path d="M16 44 C19 39 25 38 32 41 C39 38 45 39 48 44 C43 47 36 47 32 45 C28 47 21 47 16 44 Z" fill="#4E7D6A" />
+          {/* Glowing Heart Chakra */}
+          <path d="M32 36.2 C29.8 34.4 28.8 33.2 28.8 32 C28.8 31 29.6 30.3 30.5 30.3 C31.2 30.3 31.7 30.7 32 31.3 C32.3 30.7 32.8 30.3 33.5 30.3 C34.4 30.3 35.2 31 35.2 32 C35.2 33.2 34.2 34.4 32 36.2 Z" fill="#F29CB8" />
+        </g>
+      )}
+
+      {sticker.id === 'yg-om' && (
+        <g>
+          <circle cx="32" cy="33" r="20" fill="#FAF2E4" stroke="#C99A58" strokeWidth="1.6" />
+          <circle cx="32" cy="33" r="16.5" fill="none" stroke="#C99A58" strokeWidth="0.9" strokeDasharray="2 2.5" />
+          <text x="32" y="42" textAnchor="middle" fill="#A67432" fontSize="26" fontFamily="Georgia, serif">
+            ॐ
+          </text>
+        </g>
+      )}
+
+      {sticker.id === 'yg-sonne-mond' && (
+        <g>
+          <circle cx="32" cy="33" r="17" fill="#F4C768" stroke="#9C6E2B" strokeWidth="1.6" />
+          <path d="M32 16 A17 17 0 0 1 32 50 A12 12 0 0 0 32 16 Z" fill="#3B5B6E" />
+          <circle cx="24" cy="31" r="1.7" fill="#7D521B" />
+          <path d="M22 36 Q25 39 28 36" fill="none" stroke="#7D521B" strokeWidth="1.3" strokeLinecap="round" />
+          <path d="M41 25 L42 27.5 L44.5 28.5 L42 29.5 L41 32 L40 29.5 L37.5 28.5 L40 27.5 Z" fill="#FFF4D1" />
+        </g>
+      )}
+
+      {/* ================= WEIHNACHTEN — FESTLICH & LIEBEVOLL ================= */}
+
+      {sticker.id === 'xm-mistelzweig' && (
+        <g>
+          {/* Red Ribbon Bow */}
+          <path d="M32 17 C25 11 19 14 21 19 C24 22 29 20 32 17 C35 20 40 22 43 19 C45 14 39 11 32 17 Z" fill="#C92638" stroke="#6E111C" strokeWidth="1.3" />
+          {/* Green Leaves */}
+          <path d="M32 19 C23 23 15 30 14 38 C22 38 29 31 32 19 Z" fill="#2A6E46" stroke="#153B24" strokeWidth="1.4" />
+          <path d="M32 19 C41 23 49 30 50 38 C42 38 35 31 32 19 Z" fill="#2A6E46" stroke="#153B24" strokeWidth="1.4" />
+          <path d="M32 22 C28 32 27 42 32 51 C37 42 36 32 32 22 Z" fill="#388557" stroke="#153B24" strokeWidth="1.4" />
+          {/* Pearlescent Berries & Heart */}
+          <circle cx="26" cy="36" r="3" fill="#FFFDF8" stroke="#C4BAA8" strokeWidth="1" />
+          <circle cx="38" cy="36" r="3" fill="#FFFDF8" stroke="#C4BAA8" strokeWidth="1" />
+          <circle cx="32" cy="40" r="3.2" fill="#FFFDF8" stroke="#C4BAA8" strokeWidth="1" />
+        </g>
+      )}
+
+      {sticker.id === 'xm-tanne' && (
+        <g>
+          <path d="M32 10 L33.6 14 L38 14.5 L34.6 17.2 L35.6 21.5 L32 19.2 L28.4 21.5 L29.4 17.2 L26 14.5 L30.4 14 Z" fill="#F2C138" stroke="#9C7112" strokeWidth="1" />
+          <path d="M32 18 L20 33 L25 33 L16 47 L48 47 L39 33 L44 33 Z" fill="#236B42" stroke="#123D24" strokeWidth="1.6" strokeLinejoin="round" />
+          <rect x="28.5" y="47" width="7" height="7" rx="1.2" fill="#7D4A2A" />
+          <circle cx="28" cy="32" r="2.2" fill="#E33B4C" />
+          <circle cx="36" cy="37" r="2.2" fill="#F5CA4C" />
+          <circle cx="26" cy="42" r="2.2" fill="#F5CA4C" />
+          <circle cx="38" cy="43" r="2.2" fill="#E33B4C" />
+        </g>
+      )}
+
+      {sticker.id === 'xm-lebkuchen' && (
+        <g>
+          <path
+            d="M32 53 C16 43 11 35 11 26 C11 19 16.5 14 23 14 C27.2 14 30.2 16.4 32 19.8 C33.8 16.4 36.8 14 41 14 C47.5 14 53 19 53 26 C53 35 48 43 32 53 Z"
+            fill="#A66032"
+            stroke="#5E3014"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M32 48.5 C19 40 15 33.5 15 26 C15 21.2 18.8 17.8 23 17.8 C26.6 17.8 29.8 20.2 32 23.6 C34.2 20.2 37.4 17.8 41 17.8 C45.2 17.8 49 21.2 49 26 C49 33.5 45 40 32 48.5 Z"
+            fill="none"
+            stroke="#FFF7EB"
+            strokeWidth="2.1"
+            strokeDasharray="3 2.5"
+            strokeLinecap="round"
+          />
+          <text x="32" y="34" textAnchor="middle" fill="#FFF7EB" fontSize="9.5" fontFamily="Cormorant Garamond, serif" fontWeight="700" fontStyle="italic">
+            Liebe
+          </text>
+        </g>
+      )}
+
+      {sticker.id === 'xm-rentier' && (
+        <g>
+          {/* Antlers */}
+          <path d="M24 22 L19 12 M21 16 L15 15 M40 22 L45 12 M43 16 L49 15" fill="none" stroke="#6E4428" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Ears */}
+          <ellipse cx="18" cy="26" rx="4.5" ry="2.6" fill="#A66B42" stroke="#59351E" strokeWidth="1.3" transform="rotate(-20 18 26)" />
+          <ellipse cx="46" cy="26" rx="4.5" ry="2.6" fill="#A66B42" stroke="#59351E" strokeWidth="1.3" transform="rotate(20 46 26)" />
+          {/* Head & Snout */}
+          <circle cx="32" cy="34" r="14" fill="#B5784B" stroke="#59351E" strokeWidth="1.6" />
+          <ellipse cx="32" cy="40" rx="8.5" ry="6" fill="#F2D7BC" />
+          {/* Eyes & Shiny Red Nose */}
+          <circle cx="26.5" cy="31.5" r="2.4" fill="#2A1810" />
+          <circle cx="37.5" cy="31.5" r="2.4" fill="#2A1810" />
+          <circle cx="27.2" cy="30.8" r="0.8" fill="#FFF" />
+          <circle cx="38.2" cy="30.8" r="0.8" fill="#FFF" />
+          <circle cx="32" cy="37.5" r="3.8" fill="#D92638" stroke="#7A121C" strokeWidth="1.1" />
+          <circle cx="30.8" cy="36.3" r="1.1" fill="#FFB5BD" />
+          <path d="M29 43 Q32 45.5 35 43" fill="none" stroke="#59351E" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Cozy Red Scarf */}
+          <rect x="21" y="46" width="22" height="5.5" rx="2.5" fill="#B82032" stroke="#5E1019" strokeWidth="1.2" />
+        </g>
+      )}
+
+      {sticker.id === 'xm-geschenk' && (
+        <g>
+          <rect x="16" y="25" width="32" height="26" rx="2.5" fill="#B82234" stroke="#69121D" strokeWidth="1.6" />
+          <rect x="14" y="21" width="36" height="6.5" rx="2" fill="#D43044" stroke="#69121D" strokeWidth="1.5" />
+          <rect x="29" y="21" width="6" height="30" fill="#F2C85B" />
+          <rect x="16" y="35" width="32" height="5" fill="#F2C85B" />
+          <path d="M32 21 C25 13 19 16 22 21 M32 21 C39 13 45 16 42 21" fill="none" stroke="#E0AE38" strokeWidth="2.8" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* ================= JAHRESZEITEN — FRÜHLING, SOMMER, HERBST, WINTER ================= */}
+
+      {sticker.id === 'sn-kirschbluete' && (
+        <g>
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <path
+              key={deg}
+              d="M32 33 C26 22 27 13 32 11 C37 13 38 22 32 33 Z"
+              fill="#F7A8C4"
+              stroke="#B54D72"
+              strokeWidth="1.3"
+              transform={`rotate(${deg} 32 33)`}
+            />
+          ))}
+          <circle cx="32" cy="33" r="4.5" fill="#FDE181" stroke="#B54D72" strokeWidth="1.2" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-schmetterling' && (
+        <g>
+          <path d="M32 33 C22 18 11 18 12 29 C13 36 22 37 32 33 Z" fill="#F28EB5" stroke="#8C3358" strokeWidth="1.4" />
+          <path d="M32 33 C42 18 53 18 52 29 C51 36 42 37 32 33 Z" fill="#F28EB5" stroke="#8C3358" strokeWidth="1.4" />
+          <path d="M32 35 C22 37 15 44 19 49 C24 52 30 45 32 35 Z" fill="#FAD078" stroke="#8C3358" strokeWidth="1.4" />
+          <path d="M32 35 C42 37 49 44 45 49 C40 52 34 45 32 35 Z" fill="#FAD078" stroke="#8C3358" strokeWidth="1.4" />
+          <ellipse cx="32" cy="35" rx="2.4" ry="10" fill="#4A2535" />
+          <path d="M31 25 C28 19 25 18 24 19 M33 25 C36 19 39 18 40 19" fill="none" stroke="#4A2535" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-tulpe' && (
+        <g>
+          <path d="M32 35 L32 54" stroke="#4C8A5B" strokeWidth="2.6" strokeLinecap="round" />
+          <path d="M32 49 C23 47 19 41 20 36 C25 38 29 42 32 49 Z" fill="#63A873" stroke="#2F613B" strokeWidth="1.3" />
+          <path d="M32 49 C41 47 45 41 44 36 C39 38 35 42 32 49 Z" fill="#63A873" stroke="#2F613B" strokeWidth="1.3" />
+          <path d="M21 21 C21 32 25 37 32 37 C39 37 43 32 43 21 L37 26 L32 16 L27 26 Z" fill="#E8537C" stroke="#8C2242" strokeWidth="1.5" strokeLinejoin="round" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-sonne' && (
+        <g>
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line
+              key={deg}
+              x1="32"
+              y1="10"
+              x2="32"
+              y2="16"
+              stroke="#E68A1E"
+              strokeWidth="2.8"
+              strokeLinecap="round"
+              transform={`rotate(${deg} 32 33)`}
+            />
+          ))}
+          <circle cx="32" cy="33" r="13.5" fill="#FAD24B" stroke="#C97614" strokeWidth="1.6" />
+          <circle cx="27.5" cy="31.5" r="1.9" fill="#5E3610" />
+          <circle cx="36.5" cy="31.5" r="1.9" fill="#5E3610" />
+          <ellipse cx="24" cy="35" rx="2.1" ry="1.2" fill="#F2798F" opacity="0.85" />
+          <ellipse cx="40" cy="35" rx="2.1" ry="1.2" fill="#F2798F" opacity="0.85" />
+          <path d="M29 36.2 Q32 39.2 35 36.2" fill="none" stroke="#5E3610" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-muschel' && (
+        <g>
+          <path
+            d="M14 35 C14 21 22 15 32 15 C42 15 50 21 50 35 C47 43 39 49 32 51 C25 49 17 43 14 35 Z"
+            fill="#F9C5B8"
+            stroke="#A85748"
+            strokeWidth="1.6"
+          />
+          <path d="M32 50 L32 16 M32 50 L22 19 M32 50 L42 19 M32 50 L16 28 M32 50 L48 28" stroke="#C97868" strokeWidth="1.2" />
+          <circle cx="32" cy="35" r="4.8" fill="#FFFDF8" stroke="#D9C4B8" strokeWidth="1.2" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-eis' && (
+        <g>
+          <path d="M24 34 L32 54 L40 34 Z" fill="#E3A864" stroke="#8C5926" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="27" cy="28" r="8.5" fill="#F794B4" stroke="#A63F63" strokeWidth="1.4" />
+          <circle cx="37" cy="28" r="8.5" fill="#FCE694" stroke="#B58E2E" strokeWidth="1.4" />
+          <circle cx="32" cy="20" r="8" fill="#9EE0C8" stroke="#3B826A" strokeWidth="1.4" />
+          <circle cx="32" cy="12" r="2.6" fill="#D92642" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-ahornblatt' && (
+        <g>
+          <path
+            d="M32 11 L37 23 L48 19 L43 31 L53 36 L41 42 L43 49 L33 45 L32 55 L31 45 L21 49 L23 42 L11 36 L21 31 L16 19 L27 23 Z"
+            fill="#DC6626"
+            stroke="#7A2D10"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+          <path d="M32 19 L32 54 M32 36 L22 32 M32 36 L42 32" stroke="#F4B668" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-kuerbis' && (
+        <g>
+          <path d="M32 20 C32 15 35 12 38 13" fill="none" stroke="#4D703A" strokeWidth="2.8" strokeLinecap="round" />
+          <ellipse cx="22" cy="36" rx="9" ry="13" fill="#E87A28" stroke="#8C3E12" strokeWidth="1.5" />
+          <ellipse cx="42" cy="36" rx="9" ry="13" fill="#E87A28" stroke="#8C3E12" strokeWidth="1.5" />
+          <ellipse cx="32" cy="36" rx="10" ry="14" fill="#F48F36" stroke="#8C3E12" strokeWidth="1.6" />
+          <circle cx="28" cy="34" r="2" fill="#4A210D" />
+          <circle cx="36" cy="34" r="2" fill="#4A210D" />
+          <ellipse cx="24.5" cy="37.5" rx="2" ry="1.2" fill="#F28598" opacity="0.8" />
+          <ellipse cx="39.5" cy="37.5" rx="2" ry="1.2" fill="#F28598" opacity="0.8" />
+          <path d="M29.5 38.5 Q32 41 34.5 38.5" fill="none" stroke="#4A210D" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-herbsttee' && (
+        <g>
+          <path d="M24 19 C22 15 26 13 24 10 M32 18 C30 14 34 12 32 9 M40 19 C38 15 42 13 40 10" fill="none" stroke="#B58E72" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M44 29 C51 29 51 41 44 41" fill="none" stroke="#7A361C" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M18 25 L44 25 L42 46 C41 50 37 52 31 52 C25 52 21 50 20 46 Z" fill="#C45B33" stroke="#6E2C14" strokeWidth="1.6" />
+          <path d="M31 43 C27.5 40.4 26 38.6 26 36.8 C26 35.4 27.1 34.4 28.5 34.4 C29.5 34.4 30.4 35 31 35.9 C31.6 35 32.5 34.4 33.5 34.4 C34.9 34.4 36 35.4 36 36.8 C36 38.6 34.5 40.4 31 43 Z" fill="#FCEAD2" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-schneeflocke' && (
+        <g stroke="#4E8AC2" strokeWidth="2.2" strokeLinecap="round">
+          {[0, 60, 120].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 32 33)`}>
+              <line x1="32" y1="12" x2="32" y2="54" />
+              <path d="M27 18 L32 23 L37 18 M27 48 L32 43 L37 48" fill="none" />
+            </g>
+          ))}
+          <circle cx="32" cy="33" r="3.5" fill="#BEE0FA" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-schneemann' && (
+        <g>
+          <circle cx="32" cy="44" r="11" fill="#FFFFFF" stroke="#5E85A8" strokeWidth="1.5" />
+          <circle cx="32" cy="27" r="8.5" fill="#FFFFFF" stroke="#5E85A8" strokeWidth="1.5" />
+          {/* Cozy Red Scarf */}
+          <rect x="24" y="33.5" width="16" height="4" rx="2" fill="#D13248" />
+          <rect x="35" y="36" width="3.5" height="7" rx="1.4" fill="#D13248" />
+          {/* Winter Hat */}
+          <path d="M23 22 C24 14 40 14 41 22 Z" fill="#3B6E9E" stroke="#1E3F5E" strokeWidth="1.3" />
+          <circle cx="32" cy="13" r="2.8" fill="#FFF" stroke="#5E85A8" strokeWidth="1.1" />
+          {/* Face & Carrot Nose */}
+          <circle cx="29" cy="26" r="1.5" fill="#23303D" />
+          <circle cx="35" cy="26" r="1.5" fill="#23303D" />
+          <path d="M32 27.5 L38 29 L32 30 Z" fill="#EB7A28" />
+          <circle cx="32" cy="43" r="1.4" fill="#3B6E9E" />
+          <circle cx="32" cy="48" r="1.4" fill="#3B6E9E" />
+        </g>
+      )}
+
+      {sticker.id === 'sn-faeustlinge' && (
+        <g>
+          <path d="M22 21 C26 14 38 14 42 21" fill="none" stroke="#8C4852" strokeWidth="1.8" strokeDasharray="2.5 2" />
+          {/* Left Mitten */}
+          <rect x="13" y="25" width="15" height="23" rx="7.5" fill="#CF3A52" stroke="#731928" strokeWidth="1.5" transform="rotate(-12 20 36)" />
+          <rect x="14" y="42" width="14" height="5" rx="2" fill="#FFF7F2" stroke="#D1C2B8" strokeWidth="1" transform="rotate(-12 21 44)" />
+          {/* Right Mitten */}
+          <rect x="36" y="25" width="15" height="23" rx="7.5" fill="#CF3A52" stroke="#731928" strokeWidth="1.5" transform="rotate(12 43 36)" />
+          <rect x="36" y="42" width="14" height="5" rx="2" fill="#FFF7F2" stroke="#D1C2B8" strokeWidth="1" transform="rotate(12 43 44)" />
+          {/* Tiny White Heart on Mittens */}
+          <path d="M20 37 C18.2 35.6 17.4 34.7 17.4 33.7 C17.4 33 18 32.4 18.7 32.4 C19.3 32.4 19.7 32.7 20 33.2 C20.3 32.7 20.7 32.4 21.3 32.4 C22 32.4 22.6 33 22.6 33.7 C22.6 34.7 21.8 35.6 20 37 Z" fill="#FFF" />
+          <path d="M44 37 C42.2 35.6 41.4 34.7 41.4 33.7 C41.4 33 42 32.4 42.7 32.4 C43.3 32.4 43.7 32.7 44 33.2 C44.3 32.7 44.7 32.4 45.3 32.4 C46 32.4 46.6 33 46.6 33.7 C46.6 34.7 45.8 35.6 44 37 Z" fill="#FFF" />
         </g>
       )}
 

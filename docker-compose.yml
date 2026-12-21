@@ -10,14 +10,19 @@ services:
       - PORT=3000
       - DATA_DIR=/app/data
       - APP_URL=${APP_URL:-http://localhost:3000}
-      - MAILBOX_PASSWORD=${MAILBOX_PASSWORD:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - MARIADB_HOST=${MARIADB_HOST:-}
+      - MARIADB_PORT=${MARIADB_PORT:-3306}
+      - MARIADB_USER=${MARIADB_USER:-liebespost}
+      - MARIADB_PASSWORD=${MARIADB_PASSWORD:-}
+      - MARIADB_DATABASE=${MARIADB_DATABASE:-liebespost}
       - SMTP_HOST=${SMTP_HOST:-}
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_SECURE=${SMTP_SECURE:-false}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM=${SMTP_FROM:-}
+      - GMAIL_SENDER_NOTICE=${GMAIL_SENDER_NOTICE:-}
     volumes:
       - liebespost_data:/app/data
 

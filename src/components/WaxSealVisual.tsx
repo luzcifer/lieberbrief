@@ -168,6 +168,114 @@ function SealMotifPath({
           />
         </g>
       );
+    case 'lovecraft-cthulhu':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M35 46 C26 42 25 51 31 55 M65 46 C74 42 75 51 69 55" />
+          <ellipse cx="50" cy="43" rx="14" ry="12" fill={color} fillOpacity="0.16" />
+          <circle cx="45" cy="42" r="2" fill={color} stroke="none" />
+          <circle cx="55" cy="42" r="2" fill={color} stroke="none" />
+          <path d="M40 52 C38 61 36 66 40 69 M46 54 C46 63 45 68 48 70 M54 54 C54 63 55 68 52 70 M60 52 C62 61 64 66 60 69" />
+        </g>
+      );
+    case 'lovecraft-stern':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M50 26 L56 44 L73 44 L59 54 L64 71 L50 61 L36 71 L41 54 L27 44 L44 44 Z" fill={color} fillOpacity="0.14" />
+          <path d="M50 38 C53 45 53 55 50 62 C47 55 47 45 50 38 Z" fill={color} fillOpacity="0.32" />
+        </g>
+      );
+    case 'yoga-lotus':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M50 30 C44 41 44 53 50 63 C56 53 56 41 50 30 Z" fill={color} fillOpacity="0.2" />
+          <path d="M50 63 C38 60 31 50 33 39 C41 42 47 50 50 63 Z" fill={color} fillOpacity="0.14" />
+          <path d="M50 63 C62 60 69 50 67 39 C59 42 53 50 50 63 Z" fill={color} fillOpacity="0.14" />
+          <path d="M50 63 C34 66 26 60 25 53 M50 63 C66 66 74 60 75 53" />
+          <line x1="30" y1="69" x2="70" y2="69" />
+        </g>
+      );
+    case 'yoga-om':
+      return (
+        <text
+          x="50"
+          y="61"
+          textAnchor="middle"
+          fill={color}
+          fontFamily="Georgia, serif"
+          fontSize="36"
+          fontWeight="600"
+        >
+          ॐ
+        </text>
+      );
+    case 'weihnachten-stern':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M50 25 L54 44 L73 50 L54 56 L50 75 L46 56 L27 50 L46 44 Z" fill={color} fillOpacity="0.2" />
+          <path d="M36 36 L64 64 M64 36 L36 64" strokeWidth="1.5" opacity="0.8" />
+        </g>
+      );
+    case 'weihnachten-tanne':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M50 27 L37 44 L43 44 L33 59 L67 59 L57 44 L63 44 Z" fill={color} fillOpacity="0.18" />
+          <path d="M50 59 L50 70 M44 70 L56 70" />
+        </g>
+      );
+    case 'fruehling-bluete':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <path
+              key={deg}
+              d="M50 50 C44 39 46 30 50 28 C54 30 56 39 50 50 Z"
+              fill={color}
+              fillOpacity="0.18"
+              transform={`rotate(${deg} 50 50)`}
+            />
+          ))}
+          <circle cx="50" cy="50" r="4" fill={color} />
+        </g>
+      );
+    case 'sommer-sonne':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round">
+          <circle cx="50" cy="50" r="11" fill={color} fillOpacity="0.2" />
+          {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+            <line
+              key={deg}
+              x1="50"
+              y1="27"
+              x2="50"
+              y2="34"
+              transform={`rotate(${deg} 50 50)`}
+            />
+          ))}
+        </g>
+      );
+    case 'herbst-blatt':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path
+            d="M50 27 L55 39 L67 35 L62 47 L72 52 L60 59 L62 66 L51 62 L50 73 L49 62 L38 66 L40 59 L28 52 L38 47 L33 35 L45 39 Z"
+            fill={color}
+            fillOpacity="0.2"
+          />
+          <path d="M50 36 L50 72" strokeWidth="1.5" />
+        </g>
+      );
+    case 'winter-flocke':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round">
+          {[0, 60, 120].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 50 50)`}>
+              <line x1="50" y1="26" x2="50" y2="74" />
+              <path d="M45 33 L50 38 L55 33 M45 67 L50 62 L55 67" />
+            </g>
+          ))}
+        </g>
+      );
     case 'herz':
     default:
       return (

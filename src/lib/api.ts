@@ -1,6 +1,7 @@
 import type {
   AppSettingsResponse,
   AuthStatusResponse,
+  DatabaseStatusInfo,
   LetterDesign,
   LetterRecord,
   LetterReply,
@@ -8,6 +9,8 @@ import type {
   NotificationRecord,
   PublicEnvelopePreview,
   PublicOpenedLetter,
+  TwoFactorSetupPayload,
+  UserProfile,
 } from '../types.ts';
 
 let memoryToken: string | null = null;
@@ -55,20 +58,40 @@ async function requestJson<T>(
 
 export const api = {
   getAuthStatus: () => requestJson<AuthStatusResponse>('/api/auth/status'),
-  setupMailbox: (payload: {
+  register: (payload: {
+    username: string;
+    displayName: string;
+    email?: string;
     password: string;
-    defaultSenderName?: string;
-    defaultSenderEmail?: string;
   }) =>
-    requestJson<{ token: string }>(
-      '/api/auth/setup',
+    requestJson<{ requires2faSetup: true; setup: TwoFactorSetupPayload }>(
+      '/api/auth/register',
       { method: 'POST', body: JSON.stringify(payload) },
       false
     ),
-  login: (password: string) =>
-    requestJson<{ token: string }>(
+  confirm2faSetup: (payload: { setupToken: string; code: string }) =>
+    requestJson<{ token: string; user: UserProfile }>(
+      '/api/auth/2fa/setup-confirm',
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+  login: (payload: { username: string; password: string }) =>
+    requestJson<{
+      requires2fa?: true;
+      challengeToken?: string;
+      username?: string;
+      displayName?: string;
+      requires2faSetup?: true;
+      setup?: TwoFactorSetupPayload;
+    }>(
       '/api/auth/login',
-      { method: 'POST', body: JSON.stringify({ password }) },
+      { method: 'POST', body: JSON.stringify(payload) },
+      false
+    ),
+  verify2fa: (payload: { challengeToken: string; code: string }) =>
+    requestJson<{ token: string; user: UserProfile }>(
+      '/api/auth/2fa/verify',
+      { method: 'POST', body: JSON.stringify(payload) },
       false
     ),
   logout: () => requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
@@ -165,6 +188,7 @@ export const api = {
     defaultSenderEmail?: string;
     defaultPostmarkCity?: string;
     preferredTheme?: 'atelier' | 'nacht' | 'editorial';
+    registrationOpen?: boolean;
     smtp?: {
       host?: string;
       port?: number;
@@ -184,6 +208,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ to }),
     }),
+  syncBackup: () =>
+    requestJson<{
+      ok: boolean;
+      synced: boolean;
+      counts: { users: number; letters: number; photos: number; replies: number };
+      database: DatabaseStatusInfo;
+    }>('/api/settings/backup-sync', { method: 'POST' }),
 
   generatePoem: (payload: {
     partnerName: string;

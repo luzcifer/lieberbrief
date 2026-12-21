@@ -97,7 +97,22 @@ function PrivateAtelierApp() {
         }
       })
       .catch(() => {
-        setAuthStatus({ configured: false, source: 'none', authenticated: false });
+        setAuthStatus({
+          hasUsers: false,
+          authenticated: false,
+          user: null,
+          registrationOpen: true,
+          gmailNotice:
+            'Hinweis: Ausgehende E-Mails dieser App werden über die private Gmail-Adresse des Betreibers versendet.',
+          database: {
+            active: 'sqlite',
+            mariadbConfigured: false,
+            mariadbHost: '',
+            mariadbDatabase: '',
+            sqliteBackupActive: true,
+            lastError: null,
+          },
+        });
       });
   }, [loadWorkspaceData]);
 
@@ -125,8 +140,13 @@ function PrivateAtelierApp() {
   const handleLogout = async () => {
     await api.logout().catch(() => {});
     setAuthToken(null);
+    setLetters([]);
+    setPhotos([]);
+    setNotifications([]);
+    setSettings(null);
+    setEditingLetter(null);
     setAuthStatus((prev) =>
-      prev ? { ...prev, authenticated: false, configured: true } : prev
+      prev ? { ...prev, authenticated: false, user: null, hasUsers: true } : prev
     );
   };
 
@@ -241,8 +261,27 @@ function PrivateAtelierApp() {
         authStatus={authStatus}
         activeTheme={activeTheme}
         onThemeChange={applyTheme}
-        onAuthenticated={() => {
-          setAuthStatus({ configured: true, source: authStatus.source === 'env' ? 'env' : 'db', authenticated: true });
+        onAuthenticated={(user) => {
+          setAuthStatus((prev) =>
+            prev
+              ? { ...prev, hasUsers: true, authenticated: true, user }
+              : {
+                  hasUsers: true,
+                  authenticated: true,
+                  user,
+                  registrationOpen: true,
+                  gmailNotice:
+                    'Hinweis: Ausgehende E-Mails dieser App werden über die private Gmail-Adresse des Betreibers versendet.',
+                  database: {
+                    active: 'sqlite',
+                    mariadbConfigured: false,
+                    mariadbHost: '',
+                    mariadbDatabase: '',
+                    sqliteBackupActive: true,
+                    lastError: null,
+                  },
+                }
+          );
           void loadWorkspaceData();
         }}
       />
@@ -371,6 +410,11 @@ function PrivateAtelierApp() {
                 </button>
               ))}
             </div>
+            {authStatus.user && (
+              <span className="hidden sm:inline" style={{ color: 'var(--ink-muted)' }}>
+                {authStatus.user.displayName}
+              </span>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -378,7 +422,7 @@ function PrivateAtelierApp() {
               style={{ color: 'var(--ink-muted)' }}
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sperren
+              Abmelden
             </button>
           </div>
         </div>
