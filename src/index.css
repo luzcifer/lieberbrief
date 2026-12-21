@@ -1,0 +1,145 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme="nacht"], [data-theme="nacht"] *, .dark, .dark *));
+
+:root,
+[data-theme="atelier"] {
+  --bg: #faf6f0;
+  --surface: #f3ece1;
+  --card: #fffdf9;
+  --border: #e4d8c8;
+  --border-strong: #d2c0a8;
+  --ink: #241a18;
+  --ink-muted: #6e5c55;
+  --accent: #7a1f30;
+  --accent-hover: #611725;
+  --accent-contrast: #fffaf4;
+  --gold: #b89352;
+  --gold-soft: rgba(184, 147, 82, 0.14);
+  --ring: rgba(122, 31, 48, 0.35);
+}
+
+[data-theme="nacht"] {
+  --bg: #0f0b0d;
+  --surface: #181115;
+  --card: #21171c;
+  --border: #382730;
+  --border-strong: #4d3642;
+  --ink: #f6efea;
+  --ink-muted: #bba9a4;
+  --accent: #c93356;
+  --accent-hover: #df4368;
+  --accent-contrast: #fff8f9;
+  --gold: #d8a48f;
+  --gold-soft: rgba(216, 164, 143, 0.14);
+  --ring: rgba(201, 51, 86, 0.45);
+}
+
+[data-theme="editorial"] {
+  --bg: #f7f5f0;
+  --surface: #ece8e0;
+  --card: #ffffff;
+  --border: #ddd6cb;
+  --border-strong: #c5bbb0;
+  --ink: #1a1715;
+  --ink-muted: #625b54;
+  --accent: #a84a32;
+  --accent-hover: #8c3c27;
+  --accent-contrast: #fffbf7;
+  --gold: #8c6848;
+  --gold-soft: rgba(140, 104, 72, 0.12);
+  --ring: rgba(168, 74, 50, 0.35);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  [data-theme="nacht"] body {
+    letter-spacing: 0.01em;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+}
+
+.font-ui {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile perforated postage stamp edge */
+.stamp-frame {
+  position: relative;
+  padding: 6px;
+  background-image: radial-gradient(circle at 0 50%, transparent 3.5px, #fdfbf7 3.8px),
+    radial-gradient(circle at 100% 50%, transparent 3.5px, #fdfbf7 3.8px);
+  background-color: #fdfbf7;
+  box-shadow: 0 3px 10px rgba(20, 12, 10, 0.16);
+}
+
+/* Wax seal break and letter unfold motion */
+@keyframes seal-crack {
+  0% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.14) rotate(-6deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.72) rotate(12deg);
+    opacity: 0;
+  }
+}
+
+@keyframes letter-unfold {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-seal-crack {
+  animation: seal-crack 520ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-letter-unfold {
+  animation: letter-unfold 560ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-seal-crack,
+  .animate-letter-unfold {
+    animation: none;
+  }
+}

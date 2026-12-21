@@ -1,0 +1,6 @@
+{
+  "name": "Liebespost",
+  "description": "Selbst-hostbares Liebesbrief- und Liebesfoto-Atelier auf Deutsch mit KI-Gedichten, Briefmarken-Vorschau, virtuellen Wachssiegeln, automatischer E-Mail-Zustellung und Öffnungs-Benachrichtigungen.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

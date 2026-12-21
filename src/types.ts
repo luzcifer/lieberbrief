@@ -1,0 +1,147 @@
+export type ThemeId = 'atelier' | 'nacht' | 'editorial';
+
+export type LetterStatus = 'draft' | 'scheduled' | 'sent';
+
+export type EmailDeliveryStatus = 'none' | 'sent' | 'skipped_no_smtp' | 'failed';
+
+export type FontStyleId = 'serif' | 'italic' | 'sans';
+
+export interface PlacedSticker {
+  id: string;
+  stickerId: string;
+  x: number; // percentage 0..100
+  y: number; // percentage 0..100
+  scale: number;
+  rotation: number;
+}
+
+export interface LetterDesign {
+  themeId: ThemeId;
+  paperId: string;
+  backgroundId: string;
+  frameId: string;
+  stampId: string;
+  postmarkCity: string;
+  sealColorId: string;
+  sealMotifId: string;
+  sealInitials: string;
+  fontStyle: FontStyleId;
+  stickers: PlacedSticker[];
+  photoIds: string[];
+}
+
+export interface LovePhoto {
+  id: string;
+  filename: string;
+  url: string;
+  caption: string;
+  frameId: string;
+  filterId: string;
+  createdAt: string;
+}
+
+export interface LetterReply {
+  id: string;
+  letterId: string;
+  authorName: string;
+  reaction: string;
+  message: string;
+  createdAt: string;
+}
+
+export interface LetterRecord {
+  id: string;
+  shareToken: string;
+  title: string;
+  recipientName: string;
+  recipientEmail: string;
+  senderName: string;
+  senderEmail: string;
+  body: string;
+  poem: string;
+  design: LetterDesign;
+  status: LetterStatus;
+  scheduledAt: string | null;
+  unlockAt: string | null;
+  hasPin: boolean;
+  sentAt: string | null;
+  lastEmailStatus: EmailDeliveryStatus;
+  lastEmailError: string | null;
+  openCount: number;
+  firstOpenedAt: string | null;
+  lastOpenedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  replies?: LetterReply[];
+  photos?: LovePhoto[];
+}
+
+export interface PublicEnvelopePreview {
+  shareToken: string;
+  title: string;
+  recipientName: string;
+  senderName: string;
+  design: Pick<
+    LetterDesign,
+    | 'themeId'
+    | 'backgroundId'
+    | 'stampId'
+    | 'postmarkCity'
+    | 'sealColorId'
+    | 'sealMotifId'
+    | 'sealInitials'
+  >;
+  requiresPin: boolean;
+  isLockedByDate: boolean;
+  unlockAt: string | null;
+  sentAt: string | null;
+  openCount: number;
+}
+
+export interface PublicOpenedLetter {
+  shareToken: string;
+  title: string;
+  recipientName: string;
+  senderName: string;
+  body: string;
+  poem: string;
+  design: LetterDesign;
+  sentAt: string | null;
+  openCount: number;
+  photos: LovePhoto[];
+  replies: LetterReply[];
+}
+
+export interface NotificationRecord {
+  id: string;
+  letterId: string | null;
+  type: 'letter_opened' | 'letter_sent' | 'partner_reply' | 'delivery_error';
+  title: string;
+  message: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+export interface AppSettingsResponse {
+  defaultSenderName: string;
+  defaultSenderEmail: string;
+  defaultPostmarkCity: string;
+  preferredTheme: ThemeId;
+  smtp: {
+    source: 'env' | 'db' | 'none';
+    configured: boolean;
+    host: string;
+    port: number;
+    secure: boolean;
+    user: string;
+    from: string;
+    hasPassword: boolean;
+  };
+  passwordSource: 'env' | 'db' | 'none';
+}
+
+export interface AuthStatusResponse {
+  configured: boolean;
+  source: 'env' | 'db' | 'none';
+  authenticated: boolean;
+}
