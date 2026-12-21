@@ -9,7 +9,7 @@ COPY package.json package-lock.json* ./
 RUN npm install --include=dev --no-audit --no-fund --legacy-peer-deps
 
 COPY . .
-RUN npm run build && mkdir -p /app/data/uploads && chown -R node:node /app
+RUN npm run build && mkdir -p /app/data/uploads && chown -R node:node /app/data
 
 ENV NODE_ENV=production
 ENV PORT=3000
