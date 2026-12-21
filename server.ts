@@ -260,7 +260,7 @@ app.post('/api/auth/setup', (req, res) => {
     .prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)')
     .run('mailbox_password_hash', passwordHash);
 
-  if (insertResult.changes === 0) {
+  if (Number(insertResult.changes) === 0) {
     res.status(409).json({ error: 'Passwort wurde bereits eingerichtet.' });
     return;
   }
@@ -488,7 +488,7 @@ app.put('/api/letters/:id', requireAuth, (req, res) => {
 
 app.delete('/api/letters/:id', requireAuth, (req, res) => {
   const result = db.prepare('DELETE FROM letters WHERE id = ?').run(req.params.id);
-  if (result.changes === 0) {
+  if (Number(result.changes) === 0) {
     res.status(404).json({ error: 'Brief nicht gefunden.' });
     return;
   }

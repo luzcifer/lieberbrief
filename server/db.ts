@@ -1,6 +1,6 @@
-import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import fs from 'fs';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import type {
   LetterDesign,
@@ -18,9 +18,8 @@ export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 
-export const db = new Database(path.resolve(DATA_DIR, 'liebespost.db'));
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+export const db = new DatabaseSync(path.resolve(DATA_DIR, 'liebespost.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 db.exec(`
   CREATE TABLE IF NOT EXISTS settings (
@@ -291,7 +290,7 @@ export function getPhotosByIds(ids: string[]): LovePhoto[] {
   const placeholders = ids.map(() => '?').join(',');
   const rows = db
     .prepare(`SELECT * FROM photos WHERE id IN (${placeholders})`)
-    .all(...ids) as RawPhotoRow[];
+    .all(...ids) as unknown as RawPhotoRow[];
   const byId = new Map(rows.map((r) => [r.id, mapPhotoRow(r)]));
   return ids.map((id) => byId.get(id)).filter((p): p is LovePhoto => Boolean(p));
 }
@@ -301,7 +300,7 @@ export function getRepliesForLetter(letterId: string): LetterReply[] {
     .prepare(
       'SELECT * FROM replies WHERE letter_id = ? ORDER BY created_at DESC'
     )
-    .all(letterId) as RawReplyRow[];
+    .all(letterId) as unknown as RawReplyRow[];
   return rows.map(mapReplyRow);
 }
 
@@ -344,7 +343,7 @@ export function mapLetterRow(
 export function listLetters(): LetterRecord[] {
   const rows = db
     .prepare('SELECT * FROM letters ORDER BY updated_at DESC')
-    .all() as RawLetterRow[];
+    .all() as unknown as RawLetterRow[];
   return rows.map((r) => mapLetterRow(r, true));
 }
 
@@ -385,7 +384,7 @@ export function createNotification(
 export function listNotifications(): NotificationRecord[] {
   const rows = db
     .prepare('SELECT * FROM notifications ORDER BY created_at DESC LIMIT 60')
-    .all() as RawNotificationRow[];
+    .all() as unknown as RawNotificationRow[];
   return rows.map((r) => ({
     id: r.id,
     letterId: r.letter_id,

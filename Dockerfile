@@ -1,23 +1,7 @@
 # ==============================================================================
-# Liebespost — Produktions-Docker-Image zum Selbst-Hosten
+# Liebespost — Schnelles Produktions-Docker-Image (ohne C++/apt-get Build)
 # ==============================================================================
-FROM node:22-slim AS builder
-
-WORKDIR /app
-
-# Build-Abhängigkeiten für native Module (better-sqlite3)
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 make g++ \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY package.json package-lock.json* ./
-RUN npm install
-
-COPY . .
-RUN npm run build
-
-# Schlankes Laufzeit-Image
-FROM node:22-slim AS runner
+FROM node:22-slim
 
 WORKDIR /app
 
@@ -25,14 +9,11 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV DATA_DIR=/app/data
 
-COPY --from=builder /app/package.json ./package.json
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/server.ts ./server.ts
-COPY --from=builder /app/server ./server
-COPY --from=builder /app/src/types.ts ./src/types.ts
+COPY package.json package-lock.json* ./
+RUN npm install --no-audit --no-fund
 
-RUN mkdir -p /app/data/uploads && chown -R node:node /app/data
+COPY . .
+RUN npm run build && mkdir -p /app/data/uploads && chown -R node:node /app
 
 USER node
 
