@@ -169,10 +169,11 @@ export function RecipientLetterView({ token }: RecipientLetterViewProps) {
               poem=""
               design={{
                 ...envelope.design,
-                paperId: 'buetten-creme',
+                paperId: envelope.design.paperId || 'buetten-creme',
                 frameId: 'gold-doppellinie',
                 fontStyle: 'serif',
                 stickers: [],
+                envelopeStickers: envelope.design.envelopeStickers || [],
                 photoIds: [],
               }}
               photos={[]}

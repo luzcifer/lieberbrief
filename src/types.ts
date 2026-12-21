@@ -27,6 +27,7 @@ export interface LetterDesign {
   sealInitials: string;
   fontStyle: FontStyleId;
   stickers: PlacedSticker[];
+  envelopeStickers: PlacedSticker[];
   photoIds: string[];
 }
 
@@ -84,12 +85,14 @@ export interface PublicEnvelopePreview {
   design: Pick<
     LetterDesign,
     | 'themeId'
+    | 'paperId'
     | 'backgroundId'
     | 'stampId'
     | 'postmarkCity'
     | 'sealColorId'
     | 'sealMotifId'
     | 'sealInitials'
+    | 'envelopeStickers'
   >;
   requiresPin: boolean;
   isLockedByDate: boolean;

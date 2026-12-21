@@ -1,7 +1,7 @@
-import { X } from 'lucide-react';
+import { Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { getBackgroundById, getPaperById } from '../data/catalog.ts';
-import type { LetterDesign, LovePhoto } from '../types.ts';
+import type { LetterDesign, LovePhoto, PlacedSticker } from '../types.ts';
 import { StampVisual } from './StampVisual.tsx';
 import { StickerVisual } from './StickerVisual.tsx';
 import { WaxSealVisual } from './WaxSealVisual.tsx';
@@ -17,10 +17,23 @@ interface LetterCanvasProps {
   photos: LovePhoto[];
   dateLabel?: string;
   editableStickers?: boolean;
+  selectedStickerId?: string | null;
+  onSelectSticker?: (id: string | null) => void;
   onMoveSticker?: (id: string, x: number, y: number) => void;
+  onUpdateSticker?: (
+    id: string,
+    patch: Partial<Pick<PlacedSticker, 'x' | 'y' | 'rotation' | 'scale'>>
+  ) => void;
   onRemoveSticker?: (id: string) => void;
   onSealClick?: () => void;
   sealBreaking?: boolean;
+}
+
+function normalizeRotation(deg: number): number {
+  let angle = Math.round(deg) % 360;
+  if (angle > 180) angle -= 360;
+  if (angle < -180) angle += 360;
+  return angle;
 }
 
 function FrameOverlay({ frameId, color }: { frameId: string; color: string }) {
@@ -72,6 +85,89 @@ function FrameOverlay({ frameId, color }: { frameId: string; color: string }) {
     );
   }
 
+  if (frameId === 'zauber-pergament') {
+    const gold = '#B68934';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: `${gold}78` }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: `${color}45` }}
+        />
+        {/* Four magical golden corner stars */}
+        {[
+          'top-1 left-1',
+          'top-1 right-1',
+          'bottom-1 left-1',
+          'bottom-1 right-1',
+        ].map((pos) => (
+          <svg
+            key={pos}
+            viewBox="0 0 24 24"
+            className={`absolute ${pos} w-4 h-4`}
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2 L14.2 9.2 L21.5 11.5 L14.2 13.8 L12 21 L9.8 13.8 L2.5 11.5 L9.8 9.2 Z"
+              fill={gold}
+              opacity="0.88"
+            />
+          </svg>
+        ))}
+        <div
+          className="absolute -top-2 left-1/2 -translate-x-1/2 px-2 text-xs font-display tracking-widest"
+          style={{ color: gold }}
+        >
+          ✦ ✧ ✦
+        </div>
+        <div
+          className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-2 text-xs font-display tracking-widest"
+          style={{ color: gold }}
+        >
+          ✦ ✧ ✦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'poke-herzrahmen') {
+    const rose = '#E64B6C';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-lg"
+          style={{ borderColor: `${rose}55` }}
+        />
+        <div
+          className="absolute inset-1.5 border border-dashed rounded-md"
+          style={{ borderColor: '#E5AE2288' }}
+        />
+        {[
+          '-top-1.5 -left-1.5',
+          '-top-1.5 -right-1.5',
+          '-bottom-1.5 -left-1.5',
+          '-bottom-1.5 -right-1.5',
+        ].map((pos) => (
+          <svg
+            key={pos}
+            viewBox="0 0 24 24"
+            className={`absolute ${pos} w-5 h-5`}
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="9" fill="#FFFDF7" stroke={rose} strokeWidth="1.6" />
+            <path d="M3 12 A9 9 0 0 1 21 12 Z" fill={rose} opacity="0.78" />
+            <line x1="3" y1="12" x2="21" y2="12" stroke="#36222B" strokeWidth="1.6" />
+            <circle cx="12" cy="12" r="3.2" fill="#FFF" stroke="#36222B" strokeWidth="1.4" />
+            <circle cx="12" cy="12" r="1.4" fill={rose} />
+          </svg>
+        ))}
+      </div>
+    );
+  }
+
   // jugendstil-ecken
   return (
     <div className="pointer-events-none absolute inset-4">
@@ -110,7 +206,10 @@ export function LetterCanvas({
   photos,
   dateLabel,
   editableStickers = false,
+  selectedStickerId = null,
+  onSelectSticker,
   onMoveSticker,
+  onUpdateSticker,
   onRemoveSticker,
   onSealClick,
   sealBreaking = false,
@@ -119,14 +218,252 @@ export function LetterCanvas({
   const bg = getBackgroundById(design.backgroundId);
   const containerRef = useRef<HTMLDivElement>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [rotatingState, setRotatingState] = useState<{
+    id: string;
+    centerX: number;
+    centerY: number;
+    startPointerAngle: number;
+    startRotation: number;
+  } | null>(null);
+
+  const activeStickers: PlacedSticker[] =
+    mode === 'envelope'
+      ? design.envelopeStickers || []
+      : design.stickers || [];
+
+  const handleStickerPatch = (
+    id: string,
+    patch: Partial<Pick<PlacedSticker, 'x' | 'y' | 'rotation' | 'scale'>>
+  ) => {
+    if (onUpdateSticker) {
+      onUpdateSticker(id, patch);
+    } else if (
+      onMoveSticker &&
+      typeof patch.x === 'number' &&
+      typeof patch.y === 'number'
+    ) {
+      onMoveSticker(id, patch.x, patch.y);
+    }
+  };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draggingId || !editableStickers || !onMoveSticker || !containerRef.current) return;
+    if (!editableStickers || !containerRef.current) return;
+
+    if (rotatingState) {
+      const currentAngle =
+        (Math.atan2(
+          e.clientY - rotatingState.centerY,
+          e.clientX - rotatingState.centerX
+        ) *
+          180) /
+        Math.PI;
+      const nextRotation = normalizeRotation(
+        rotatingState.startRotation +
+          (currentAngle - rotatingState.startPointerAngle)
+      );
+      handleStickerPatch(rotatingState.id, { rotation: nextRotation });
+      return;
+    }
+
+    if (!draggingId) return;
     const rect = containerRef.current.getBoundingClientRect();
-    const x = Math.max(6, Math.min(94, ((e.clientX - rect.left) / rect.width) * 100));
-    const y = Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100));
-    onMoveSticker(draggingId, Math.round(x), Math.round(y));
+    const x = Math.max(
+      5,
+      Math.min(95, ((e.clientX - rect.left) / rect.width) * 100)
+    );
+    const y = Math.max(
+      5,
+      Math.min(95, ((e.clientY - rect.top) / rect.height) * 100)
+    );
+    handleStickerPatch(draggingId, { x: Math.round(x), y: Math.round(y) });
   };
+
+  const stopInteractions = () => {
+    setDraggingId(null);
+    setRotatingState(null);
+  };
+
+  const startRotateDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    item: PlacedSticker
+  ) => {
+    if (!editableStickers || !containerRef.current) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const rect = containerRef.current.getBoundingClientRect();
+    const centerX = rect.left + (item.x / 100) * rect.width;
+    const centerY = rect.top + (item.y / 100) * rect.height;
+    const startPointerAngle =
+      (Math.atan2(e.clientY - centerY, e.clientX - centerX) * 180) / Math.PI;
+    onSelectSticker?.(item.id);
+    setRotatingState({
+      id: item.id,
+      centerX,
+      centerY,
+      startPointerAngle,
+      startRotation: item.rotation,
+    });
+  };
+
+  const renderStickerLayer = () =>
+    activeStickers.map((item) => {
+      const isSelected = editableStickers && selectedStickerId === item.id;
+      const isActive =
+        isSelected || draggingId === item.id || rotatingState?.id === item.id;
+
+      return (
+        <div
+          key={item.id}
+          onPointerDown={(e) => {
+            if (!editableStickers) return;
+            e.stopPropagation();
+            onSelectSticker?.(item.id);
+            setDraggingId(item.id);
+          }}
+          onClick={(e) => {
+            if (!editableStickers) return;
+            e.stopPropagation();
+            onSelectSticker?.(item.id);
+          }}
+          className={`absolute group touch-none ${
+            editableStickers
+              ? 'z-30 cursor-grab active:cursor-grabbing'
+              : 'z-20 pointer-events-none'
+          }`}
+          style={{
+            left: `${item.x}%`,
+            top: `${item.y}%`,
+            transform: 'translate(-50%, -50%)',
+          }}
+        >
+          {/* Rotated & scaled sticker artwork */}
+          <div
+            className={`relative transition-shadow ${
+              isActive
+                ? 'ring-2 ring-dashed ring-rose-500/80 rounded-lg p-1'
+                : editableStickers
+                  ? 'hover:ring-1 hover:ring-rose-400/60 rounded-lg p-1'
+                  : ''
+            }`}
+            style={{
+              transform: `scale(${item.scale}) rotate(${item.rotation}deg)`,
+            }}
+          >
+            <StickerVisual stickerId={item.stickerId} />
+          </div>
+
+          {/* Direct Drag-to-Rotate Handle (top center, stays upright) */}
+          {editableStickers && (
+            <button
+              type="button"
+              onPointerDown={(e) => startRotateDrag(e, item)}
+              title="Ziehen zum Drehen"
+              aria-label="Sticker drehen"
+              className={`${
+                isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+              } focus-visible:opacity-100 transition-opacity absolute -top-7 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-neutral-900/90 text-white shadow-md border border-white/25 flex items-center justify-center cursor-grab active:cursor-grabbing`}
+            >
+              <RotateCw className="w-3 h-3" />
+            </button>
+          )}
+
+          {/* Compact Upright Quick-Controls Bar for Selected Sticker */}
+          {editableStickers && isActive && (
+            <div
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
+              className="absolute -bottom-9 left-1/2 -translate-x-1/2 flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-neutral-900/92 text-white shadow-lg border border-white/15 whitespace-nowrap"
+            >
+              <button
+                type="button"
+                onClick={() =>
+                  handleStickerPatch(item.id, {
+                    rotation: normalizeRotation(item.rotation - 15),
+                  })
+                }
+                title="15° nach links drehen"
+                aria-label="Nach links drehen"
+                className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+              </button>
+              <span className="text-[10px] font-ui tabular-nums px-1 opacity-85">
+                {item.rotation}°
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  handleStickerPatch(item.id, {
+                    rotation: normalizeRotation(item.rotation + 15),
+                  })
+                }
+                title="15° nach rechts drehen"
+                aria-label="Nach rechts drehen"
+                className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+              >
+                <RotateCw className="w-3 h-3" />
+              </button>
+              <span className="w-px h-3 bg-white/20 mx-0.5" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() =>
+                  handleStickerPatch(item.id, {
+                    scale: Math.max(0.6, Number((item.scale - 0.15).toFixed(2))),
+                  })
+                }
+                title="Verkleinern"
+                aria-label="Sticker verkleinern"
+                className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+              >
+                <Minus className="w-3 h-3" />
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  handleStickerPatch(item.id, {
+                    scale: Math.min(2, Number((item.scale + 0.15).toFixed(2))),
+                  })
+                }
+                title="Vergrößern"
+                aria-label="Sticker vergrößern"
+                className="w-6 h-6 rounded-full hover:bg-white/15 flex items-center justify-center cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+              </button>
+              {onRemoveSticker && (
+                <>
+                  <span className="w-px h-3 bg-white/20 mx-0.5" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={() => onRemoveSticker(item.id)}
+                    title="Sticker entfernen"
+                    aria-label="Sticker entfernen"
+                    className="w-6 h-6 rounded-full hover:bg-rose-600/80 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* Quick hover remove button when not selected */}
+          {editableStickers && !isActive && onRemoveSticker && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onRemoveSticker(item.id);
+              }}
+              aria-label="Sticker entfernen"
+              className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      );
+    });
 
   const formattedDate =
     dateLabel ||
@@ -149,6 +486,9 @@ export function LetterCanvas({
       style={{
         background: bg.styleBg,
       }}
+      onClick={() => {
+        if (editableStickers) onSelectSticker?.(null);
+      }}
     >
       {bg.imageUrl && (
         <img
@@ -169,34 +509,44 @@ export function LetterCanvas({
 
       {mode === 'envelope' ? (
         <div
-          className="relative z-10 w-full max-w-[540px] aspect-[1.52/1] rounded-md shadow-[0_24px_60px_rgba(12,6,6,0.42)] border overflow-hidden flex flex-col justify-between p-6 sm:p-8"
+          ref={containerRef}
+          onPointerMove={handlePointerMove}
+          onPointerUp={stopInteractions}
+          onPointerLeave={stopInteractions}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (editableStickers) onSelectSticker?.(null);
+          }}
+          className="relative z-10 w-full max-w-[540px] aspect-[1.52/1] rounded-md shadow-[0_24px_60px_rgba(12,6,6,0.42)] border flex flex-col justify-between p-6 sm:p-8"
           style={{
             background: paper.textureGradient,
             color: paper.textColor,
             borderColor: paper.borderColor,
           }}
         >
-          {/* Decorative envelope flap V-fold lines */}
-          <svg
-            className="pointer-events-none absolute inset-0 w-full h-full"
-            viewBox="0 0 540 355"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M0 0 L270 176 L540 0"
-              fill="none"
-              stroke={paper.borderColor}
-              strokeWidth="1.5"
-            />
-            <path
-              d="M0 355 L205 190 M540 355 L335 190"
-              fill="none"
-              stroke={paper.borderColor}
-              strokeWidth="1.2"
-              opacity="0.7"
-            />
-          </svg>
+          {/* Decorative envelope flap V-fold lines (confined inside rounded border) */}
+          <div className="pointer-events-none absolute inset-0 rounded-md overflow-hidden">
+            <svg
+              className="w-full h-full"
+              viewBox="0 0 540 355"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M0 0 L270 176 L540 0"
+                fill="none"
+                stroke={paper.borderColor}
+                strokeWidth="1.5"
+              />
+              <path
+                d="M0 355 L205 190 M540 355 L335 190"
+                fill="none"
+                stroke={paper.borderColor}
+                strokeWidth="1.2"
+                opacity="0.7"
+              />
+            </svg>
+          </div>
 
           {/* Top row: sender & stamp with postmark */}
           <div className="relative z-10 flex items-start justify-between gap-4">
@@ -220,7 +570,11 @@ export function LetterCanvas({
           </div>
 
           {/* Center wax seal */}
-          <div className="relative z-20 flex flex-col items-center justify-center my-1">
+          <div
+            className={`relative flex flex-col items-center justify-center my-1 ${
+              editableStickers ? 'z-20' : 'z-30'
+            }`}
+          >
             <WaxSealVisual
               colorId={design.sealColorId}
               motifId={design.sealMotifId}
@@ -259,13 +613,20 @@ export function LetterCanvas({
               {design.postmarkCity || 'Wien'} · {formattedDate}
             </div>
           </div>
+
+          {/* Envelope Stickers Overlay */}
+          {renderStickerLayer()}
         </div>
       ) : (
         <div
           ref={containerRef}
           onPointerMove={handlePointerMove}
-          onPointerUp={() => setDraggingId(null)}
-          onPointerLeave={() => setDraggingId(null)}
+          onPointerUp={stopInteractions}
+          onPointerLeave={stopInteractions}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (editableStickers) onSelectSticker?.(null);
+          }}
           className="relative z-10 w-full max-w-[650px] rounded-md shadow-[0_24px_60px_rgba(12,6,6,0.36)] border px-8 sm:px-14 py-12 sm:py-16"
           style={{
             background: paper.textureGradient,
@@ -364,9 +725,15 @@ export function LetterCanvas({
           )}
 
           {/* Signature & miniature wax seal */}
-          <div className="relative z-10 mt-12 pt-6 border-t flex items-end justify-between gap-4" style={{ borderColor: `${paper.borderColor}` }}>
+          <div
+            className="relative z-10 mt-12 pt-6 border-t flex items-end justify-between gap-4"
+            style={{ borderColor: `${paper.borderColor}` }}
+          >
             <div>
-              <p className="font-display italic text-lg" style={{ color: paper.mutedColor }}>
+              <p
+                className="font-display italic text-lg"
+                style={{ color: paper.mutedColor }}
+              >
                 In Liebe &amp; Leidenschaft,
               </p>
               <p className="font-display text-2xl font-medium mt-1">
@@ -381,40 +748,8 @@ export function LetterCanvas({
             />
           </div>
 
-          {/* Placed Stickers Overlay */}
-          {design.stickers.map((item) => (
-            <div
-              key={item.id}
-              onPointerDown={(e) => {
-                if (!editableStickers) return;
-                e.stopPropagation();
-                setDraggingId(item.id);
-              }}
-              className={`absolute z-20 group ${
-                editableStickers ? 'cursor-grab active:cursor-grabbing' : 'pointer-events-none'
-              }`}
-              style={{
-                left: `${item.x}%`,
-                top: `${item.y}%`,
-                transform: `translate(-50%, -50%) scale(${item.scale}) rotate(${item.rotation}deg)`,
-              }}
-            >
-              <StickerVisual stickerId={item.stickerId} />
-              {editableStickers && onRemoveSticker && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRemoveSticker(item.id);
-                  }}
-                  aria-label="Sticker entfernen"
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity absolute -top-2 -right-2 w-5 h-5 rounded-full bg-black/80 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-          ))}
+          {/* Placed Letter Stickers Overlay */}
+          {renderStickerLayer()}
         </div>
       )}
     </div>

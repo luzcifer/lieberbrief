@@ -1,20 +1,25 @@
 import {
   Calendar,
   Check,
+  Clock,
   Copy,
   ExternalLink,
   Feather,
   Image as ImageIcon,
   Lock,
   Mail,
+  RotateCcw,
+  RotateCw,
   Send,
   Sparkles,
   Stamp,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   BACKGROUNDS,
+  DESIGN_PRESETS,
   FRAMES,
   PAPERS,
   POEM_MOODS,
@@ -25,6 +30,8 @@ import {
   STICKERS,
   WRITING_PROMPTS,
   getStampById,
+  type DesignPreset,
+  type StickerCategory,
 } from '../data/catalog.ts';
 import { api } from '../lib/api.ts';
 import type {
@@ -32,6 +39,7 @@ import type {
   LetterDesign,
   LetterRecord,
   LovePhoto,
+  PlacedSticker,
   ThemeId,
 } from '../types.ts';
 import { LetterCanvas } from './LetterCanvas.tsx';
@@ -59,6 +67,32 @@ function toLocalDateTimeInput(iso: string | null): string {
   const offset = d.getTimezoneOffset();
   const local = new Date(d.getTime() - offset * 60000);
   return local.toISOString().slice(0, 16);
+}
+
+function getDefaultScheduleDateTime(): string {
+  const next = new Date(Date.now() + 60 * 60 * 1000);
+  next.setMinutes(0, 0, 0);
+  return toLocalDateTimeInput(next.toISOString());
+}
+
+function buildQuickSchedule(dayOffset: number, hours: number, minutes = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(hours, minutes, 0, 0);
+  return toLocalDateTimeInput(d.toISOString());
+}
+
+function splitDateTime(value: string): { date: string; time: string } {
+  if (!value || !value.includes('T')) {
+    return { date: '', time: '' };
+  }
+  const [date, time] = value.split('T');
+  return { date: date || '', time: (time || '').slice(0, 5) };
+}
+
+function combineDateTime(date: string, time: string): string {
+  if (!date) return '';
+  return `${date}T${time || '20:00'}`;
 }
 
 export function LetterEditorView({
@@ -101,21 +135,27 @@ export function LetterEditorView({
   );
 
   const [design, setDesign] = useState<LetterDesign>(
-    letter?.design || {
-      themeId: activeTheme,
-      paperId: activeTheme === 'nacht' ? 'samtschwarz-gold' : 'buetten-creme',
-      backgroundId:
-        activeTheme === 'editorial' ? 'morgenlicht-leinen' : 'kerzenlicht-samt',
-      frameId: 'gold-doppellinie',
-      stampId: 'kuss-rose',
-      postmarkCity: settings?.defaultPostmarkCity || 'Wien',
-      sealColorId: 'bordeaux',
-      sealMotifId: 'herz',
-      sealInitials: 'L&D',
-      fontStyle: 'serif',
-      stickers: [],
-      photoIds: [],
-    }
+    letter?.design
+      ? {
+          ...letter.design,
+          envelopeStickers: letter.design.envelopeStickers || [],
+        }
+      : {
+          themeId: activeTheme,
+          paperId: activeTheme === 'nacht' ? 'samtschwarz-gold' : 'buetten-creme',
+          backgroundId:
+            activeTheme === 'editorial' ? 'morgenlicht-leinen' : 'kerzenlicht-samt',
+          frameId: 'gold-doppellinie',
+          stampId: 'kuss-rose',
+          postmarkCity: settings?.defaultPostmarkCity || 'Wien',
+          sealColorId: 'bordeaux',
+          sealMotifId: 'herz',
+          sealInitials: 'L&D',
+          fontStyle: 'serif',
+          stickers: [],
+          envelopeStickers: [],
+          photoIds: [],
+        }
   );
 
   // AI poem assistant state
@@ -131,9 +171,9 @@ export function LetterEditorView({
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [stickerFilter, setStickerFilter] = useState<
-    'Alle' | 'Liebe' | 'Lust & Sexy' | 'Leidenschaft' | 'Botschaft'
-  >('Alle');
+  const [showSendModal, setShowSendModal] = useState(false);
+  const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
+  const [stickerFilter, setStickerFilter] = useState<'Alle' | StickerCategory>('Alle');
 
   // Sync when switching which letter is being edited
   useEffect(() => {
@@ -155,8 +195,12 @@ export function LetterEditorView({
     setScheduledAt(toLocalDateTimeInput(letter?.scheduledAt || null));
     setUnlockAt(toLocalDateTimeInput(letter?.unlockAt || null));
     if (letter?.design) {
-      setDesign(letter.design);
+      setDesign({
+        ...letter.design,
+        envelopeStickers: letter.design.envelopeStickers || [],
+      });
     }
+    setSelectedStickerId(null);
     setErrorMsg(null);
   }, [letter?.id, letter?.updatedAt]);
 
@@ -168,31 +212,92 @@ export function LetterEditorView({
     setDesign((prev) => ({ ...prev, ...patch }));
   };
 
+  const activeStickerList: PlacedSticker[] =
+    previewMode === 'envelope'
+      ? design.envelopeStickers || []
+      : design.stickers || [];
+
+  const selectedSticker =
+    activeStickerList.find((s) => s.id === selectedStickerId) || null;
+
+  const applyDesignPreset = (preset: DesignPreset) => {
+    updateDesign({
+      paperId: preset.paperId,
+      backgroundId: preset.backgroundId,
+      frameId: preset.frameId,
+      stampId: preset.stampId,
+      sealColorId: preset.sealColorId,
+      sealMotifId: preset.sealMotifId,
+      fontStyle: preset.fontStyle,
+      ...(preset.postmarkCity ? { postmarkCity: preset.postmarkCity } : {}),
+    });
+    onShowToast(`Design „${preset.name}“ angewendet.`);
+  };
+
   const handleAddSticker = (stickerId: string) => {
-    const newItem = {
+    const isEnvelope = previewMode === 'envelope';
+    const newItem: PlacedSticker = {
       id: `${stickerId}-${Date.now()}`,
       stickerId,
-      x: 20 + Math.round(Math.random() * 60),
-      y: 22 + Math.round(Math.random() * 52),
+      x: isEnvelope
+        ? 18 + Math.round(Math.random() * 64)
+        : 20 + Math.round(Math.random() * 60),
+      y: isEnvelope
+        ? 24 + Math.round(Math.random() * 52)
+        : 22 + Math.round(Math.random() * 52),
       scale: 1,
       rotation: Math.round((Math.random() - 0.5) * 16),
     };
-    updateDesign({ stickers: [...design.stickers, newItem] });
-    setPreviewMode('letter');
+    if (isEnvelope) {
+      updateDesign({
+        envelopeStickers: [...(design.envelopeStickers || []), newItem],
+      });
+    } else {
+      updateDesign({ stickers: [...design.stickers, newItem] });
+    }
+    setSelectedStickerId(newItem.id);
   };
 
-  const handleMoveSticker = (id: string, x: number, y: number) => {
-    setDesign((prev) => ({
-      ...prev,
-      stickers: prev.stickers.map((s) => (s.id === id ? { ...s, x, y } : s)),
-    }));
+  const handleUpdateSticker = (
+    id: string,
+    patch: Partial<Pick<PlacedSticker, 'x' | 'y' | 'rotation' | 'scale'>>
+  ) => {
+    setDesign((prev) => {
+      if (previewMode === 'envelope') {
+        return {
+          ...prev,
+          envelopeStickers: (prev.envelopeStickers || []).map((s) =>
+            s.id === id ? { ...s, ...patch } : s
+          ),
+        };
+      }
+      return {
+        ...prev,
+        stickers: prev.stickers.map((s) =>
+          s.id === id ? { ...s, ...patch } : s
+        ),
+      };
+    });
   };
 
   const handleRemoveSticker = (id: string) => {
-    setDesign((prev) => ({
-      ...prev,
-      stickers: prev.stickers.filter((s) => s.id !== id),
-    }));
+    setDesign((prev) => {
+      if (previewMode === 'envelope') {
+        return {
+          ...prev,
+          envelopeStickers: (prev.envelopeStickers || []).filter(
+            (s) => s.id !== id
+          ),
+        };
+      }
+      return {
+        ...prev,
+        stickers: prev.stickers.filter((s) => s.id !== id),
+      };
+    });
+    if (selectedStickerId === id) {
+      setSelectedStickerId(null);
+    }
   };
 
   const togglePhotoAttachment = (photoId: string) => {
@@ -282,8 +387,21 @@ export function LetterEditorView({
   };
 
   const handleDeliver = async () => {
-    setSending(true);
     setErrorMsg(null);
+
+    if (deliveryMode === 'scheduled') {
+      if (!scheduledAt) {
+        setErrorMsg('Bitte wähle ein Datum und eine Uhrzeit für die Zustellung.');
+        return;
+      }
+      const parsed = new Date(scheduledAt);
+      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now() + 15000) {
+        setErrorMsg('Bitte wähle einen Zeitpunkt in der Zukunft.');
+        return;
+      }
+    }
+
+    setSending(true);
     try {
       const saved = await persistLetter();
       if (!saved) return;
@@ -293,17 +411,22 @@ export function LetterEditorView({
           ? new Date(scheduledAt).toISOString()
           : null;
 
-      if (deliveryMode === 'scheduled' && !scheduleIso) {
-        setErrorMsg('Bitte wähle ein Datum und eine Uhrzeit für den Terminversand.');
-        return;
-      }
-
       const res = await api.sendLetter(saved.id, scheduleIso);
       onSaved(res.letter);
       setPreviewMode('envelope');
+      setShowSendModal(false);
 
       if (res.mode === 'scheduled') {
-        onShowToast('Automatische Zustellung wurde geplant.');
+        const formatted = scheduleIso
+          ? new Intl.DateTimeFormat('de-DE', {
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }).format(new Date(scheduleIso))
+          : '';
+        onShowToast(`Automatische Zustellung für ${formatted} Uhr geplant.`);
       } else if (res.letter.lastEmailStatus === 'sent') {
         onShowToast('Liebesbrief versiegelt und per E-Mail zugestellt.');
       } else if (res.letter.lastEmailStatus === 'skipped_no_smtp') {
@@ -318,6 +441,14 @@ export function LetterEditorView({
     } finally {
       setSending(false);
     }
+  };
+
+  const openSendDialog = () => {
+    setErrorMsg(null);
+    if (deliveryMode === 'scheduled' && !scheduledAt) {
+      setScheduledAt(getDefaultScheduleDateTime());
+    }
+    setShowSendModal(true);
   };
 
   const handleCopyLink = async () => {
@@ -376,8 +507,8 @@ export function LetterEditorView({
           </div>
 
           <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            {previewMode === 'letter' && design.stickers.length > 0 && (
-              <span>Tipp: Sticker direkt auf dem Papier verschieben</span>
+            {activeStickerList.length > 0 && (
+              <span>Tipp: Sticker anklicken zum Verschieben &amp; Drehen</span>
             )}
             {shareUrl && (
               <a
@@ -401,8 +532,10 @@ export function LetterEditorView({
           poem={poem}
           design={design}
           photos={attachedPhotos}
-          editableStickers={previewMode === 'letter'}
-          onMoveSticker={handleMoveSticker}
+          editableStickers
+          selectedStickerId={selectedStickerId}
+          onSelectSticker={setSelectedStickerId}
+          onUpdateSticker={handleUpdateSticker}
           onRemoveSticker={handleRemoveSticker}
           onSealClick={
             previewMode === 'envelope' ? () => setPreviewMode('letter') : undefined
@@ -738,6 +871,47 @@ export function LetterEditorView({
         {tab === 'style' && (
           <div className="space-y-6">
             <div>
+              <h3 className="text-sm font-semibold mb-1">Komplett-Designs (1-Klick)</h3>
+              <p className="text-xs mb-3" style={{ color: 'var(--ink-muted)' }}>
+                Setzt Papier, Hintergrund, Rahmen, Briefmarke &amp; Siegel passend zusammen
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {DESIGN_PRESETS.map((preset) => {
+                  const selected =
+                    design.paperId === preset.paperId &&
+                    design.sealMotifId === preset.sealMotifId;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyDesignPreset(preset)}
+                      className="text-left p-3 rounded-lg border transition-all cursor-pointer"
+                      style={{
+                        borderColor: selected ? 'var(--accent)' : 'var(--border)',
+                        backgroundColor: selected ? 'var(--surface)' : 'transparent',
+                        boxShadow: selected ? '0 0 0 1px var(--accent)' : 'none',
+                      }}
+                    >
+                      <div className="flex items-center gap-1.5 mb-2">
+                        {preset.swatches.map((hex) => (
+                          <span
+                            key={hex}
+                            className="w-4 h-4 rounded-full border border-black/15"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      <p className="text-xs font-semibold truncate">{preset.name}</p>
+                      <p className="text-[11px] truncate" style={{ color: 'var(--ink-muted)' }}>
+                        {preset.subtitle}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
               <h3 className="text-sm font-semibold mb-3">Briefpapier</h3>
               <div className="grid grid-cols-2 gap-2.5">
                 {PAPERS.map((paper) => {
@@ -1046,18 +1220,25 @@ export function LetterEditorView({
         {tab === 'stickers' && (
           <div className="space-y-6">
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">Liebe, Lust &amp; Leidenschaft Sticker</h3>
+                  <h3 className="text-sm font-semibold">Sticker für Brief &amp; Kuvert</h3>
                   <p className="text-xs mt-0.5" style={{ color: 'var(--ink-muted)' }}>
-                    Anklicken zum Aufkleben, danach direkt auf dem Brief verschieben
+                    Anklicken zum Aufkleben – direkt verschieben &amp; frei drehen
                   </p>
                 </div>
-                {design.stickers.length > 0 && (
+                {activeStickerList.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => updateDesign({ stickers: [] })}
-                    className="inline-flex items-center gap-1 text-xs underline opacity-75 hover:opacity-100 cursor-pointer"
+                    onClick={() => {
+                      if (previewMode === 'envelope') {
+                        updateDesign({ envelopeStickers: [] });
+                      } else {
+                        updateDesign({ stickers: [] });
+                      }
+                      setSelectedStickerId(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-xs underline opacity-75 hover:opacity-100 cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                     Leeren
@@ -1065,28 +1246,177 @@ export function LetterEditorView({
                 )}
               </div>
 
+              {/* Target surface switch: Brief vs Kuvert */}
+              <div
+                className="grid grid-cols-2 gap-1 p-1 rounded-lg"
+                style={{ backgroundColor: 'var(--surface)' }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewMode('letter');
+                    setSelectedStickerId(null);
+                  }}
+                  className="py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                  style={
+                    previewMode === 'letter'
+                      ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                      : { color: 'var(--ink-muted)' }
+                  }
+                >
+                  Auf den Brief ({design.stickers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewMode('envelope');
+                    setSelectedStickerId(null);
+                  }}
+                  className="py-1.5 px-3 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer"
+                  style={
+                    previewMode === 'envelope'
+                      ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                      : { color: 'var(--ink-muted)' }
+                  }
+                >
+                  Auf das Kuvert ({(design.envelopeStickers || []).length})
+                </button>
+              </div>
+
+              {/* Selected sticker rotation & size fine-tuner */}
+              {selectedSticker && (
+                <div
+                  className="p-3 rounded-lg border space-y-2.5"
+                  style={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--accent)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium">
+                      Ausgewählter Sticker ({previewMode === 'envelope' ? 'Kuvert' : 'Brief'})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSticker(selectedSticker.id)}
+                      className="text-xs underline opacity-75 hover:opacity-100 cursor-pointer"
+                    >
+                      Entfernen
+                    </button>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                      <span>Drehung</span>
+                      <span className="tabular-nums font-medium">{selectedSticker.rotation}°</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSticker(selectedSticker.id, {
+                            rotation: Math.max(-180, selectedSticker.rotation - 15),
+                          })
+                        }
+                        className="p-1.5 rounded-md border cursor-pointer"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                        aria-label="15 Grad nach links"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      </button>
+                      <input
+                        type="range"
+                        min={-180}
+                        max={180}
+                        step={1}
+                        value={selectedSticker.rotation}
+                        onChange={(e) =>
+                          handleUpdateSticker(selectedSticker.id, {
+                            rotation: Number(e.target.value),
+                          })
+                        }
+                        className="flex-1 accent-[var(--accent)] cursor-pointer"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSticker(selectedSticker.id, {
+                            rotation: Math.min(180, selectedSticker.rotation + 15),
+                          })
+                        }
+                        className="p-1.5 rounded-md border cursor-pointer"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                        aria-label="15 Grad nach rechts"
+                      >
+                        <RotateCw className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateSticker(selectedSticker.id, { rotation: 0 })
+                        }
+                        className="px-2 py-1 text-[11px] rounded-md border cursor-pointer whitespace-nowrap"
+                        style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                      >
+                        0°
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--ink-muted)' }}>
+                      <span>Größe</span>
+                      <span className="tabular-nums font-medium">
+                        {Math.round(selectedSticker.scale * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.6}
+                      max={2}
+                      step={0.05}
+                      value={selectedSticker.scale}
+                      onChange={(e) =>
+                        handleUpdateSticker(selectedSticker.id, {
+                          scale: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-[var(--accent)] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+
               {/* Category filter */}
               <div
                 className="flex items-center gap-1 p-1 rounded-lg overflow-x-auto"
                 style={{ backgroundColor: 'var(--surface)' }}
               >
-                {(['Alle', 'Lust & Sexy', 'Leidenschaft', 'Liebe', 'Botschaft'] as const).map(
-                  (cat) => (
-                    <button
-                      key={cat}
-                      type="button"
-                      onClick={() => setStickerFilter(cat)}
-                      className="px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      style={
-                        stickerFilter === cat
-                          ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
-                          : { color: 'var(--ink-muted)' }
-                      }
-                    >
-                      {cat}
-                    </button>
-                  )
-                )}
+                {(
+                  [
+                    'Alle',
+                    'Harry Potter',
+                    'Pokémon',
+                    'Lust & Sexy',
+                    'Leidenschaft',
+                    'Liebe',
+                    'Botschaft',
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setStickerFilter(cat)}
+                    className="px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    style={
+                      stickerFilter === cat
+                        ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                        : { color: 'var(--ink-muted)' }
+                    }
+                  >
+                    {cat}
+                  </button>
+                ))}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-[340px] overflow-y-auto pr-1">
@@ -1252,7 +1582,10 @@ export function LetterEditorView({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDeliveryMode('scheduled')}
+                  onClick={() => {
+                    setDeliveryMode('scheduled');
+                    if (!scheduledAt) setScheduledAt(getDefaultScheduleDateTime());
+                  }}
                   className="py-2 text-xs font-medium rounded-md cursor-pointer"
                   style={
                     deliveryMode === 'scheduled'
@@ -1260,24 +1593,80 @@ export function LetterEditorView({
                       : { color: 'var(--ink-muted)' }
                   }
                 >
-                  Terminversand planen
+                  Zu Datum &amp; Uhrzeit
                 </button>
               </div>
 
               {deliveryMode === 'scheduled' && (
-                <div>
-                  <label className="block text-xs mb-1" style={{ color: 'var(--ink-muted)' }}>
-                    Datum &amp; Uhrzeit der automatischen Zustellung
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60" />
-                    <input
-                      type="datetime-local"
-                      value={scheduledAt}
-                      onChange={(e) => setScheduledAt(e.target.value)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums"
-                      style={{ borderColor: 'var(--border)' }}
-                    />
+                <div className="space-y-3 pt-1">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs mb-1" style={{ color: 'var(--ink-muted)' }}>
+                        Zustell-Datum
+                      </label>
+                      <div className="relative">
+                        <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
+                        <input
+                          type="date"
+                          value={splitDateTime(scheduledAt).date}
+                          onChange={(e) =>
+                            setScheduledAt(
+                              combineDateTime(
+                                e.target.value,
+                                splitDateTime(scheduledAt).time || '20:00'
+                              )
+                            )
+                          }
+                          className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums"
+                          style={{ borderColor: 'var(--border)' }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs mb-1" style={{ color: 'var(--ink-muted)' }}>
+                        Uhrzeit
+                      </label>
+                      <div className="relative">
+                        <Clock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
+                        <input
+                          type="time"
+                          value={splitDateTime(scheduledAt).time}
+                          onChange={(e) =>
+                            setScheduledAt(
+                              combineDateTime(
+                                splitDateTime(scheduledAt).date ||
+                                  splitDateTime(getDefaultScheduleDateTime()).date,
+                                e.target.value
+                              )
+                            )
+                          }
+                          className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums"
+                          style={{ borderColor: 'var(--border)' }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { label: 'Heute 20:00', val: () => buildQuickSchedule(0, 20, 0) },
+                      { label: 'Heute 22:00', val: () => buildQuickSchedule(0, 22, 0) },
+                      { label: 'Morgen 08:00', val: () => buildQuickSchedule(1, 8, 0) },
+                      { label: 'Morgen 20:00', val: () => buildQuickSchedule(1, 20, 0) },
+                    ].map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => setScheduledAt(preset.val())}
+                        className="px-2.5 py-1 text-xs rounded-md border cursor-pointer whitespace-nowrap"
+                        style={{
+                          borderColor: 'var(--border)',
+                          backgroundColor: 'var(--surface)',
+                          color: 'var(--ink)',
+                        }}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
@@ -1368,7 +1757,7 @@ export function LetterEditorView({
           <button
             type="button"
             disabled={saving || sending}
-            onClick={handleDeliver}
+            onClick={openSendDialog}
             className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-opacity whitespace-nowrap disabled:opacity-50 cursor-pointer"
             style={{
               backgroundColor: 'var(--accent)',
@@ -1376,14 +1765,238 @@ export function LetterEditorView({
             }}
           >
             <Send className="w-4 h-4" />
-            {sending
-              ? 'Wird versiegelt …'
-              : deliveryMode === 'scheduled'
-                ? 'Versiegeln & Planen'
-                : 'Versiegeln & Zustellen'}
+            {sending ? 'Wird versiegelt …' : 'Versiegeln & Zustellen'}
           </button>
         </div>
       </div>
+
+      {/* Zustell-Dialog: Empfänger-E-Mail & Zustell-Uhrzeit direkt beim Senden wählen */}
+      {showSendModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[2px] flex items-center justify-center p-4 sm:p-6"
+          onClick={() => !sending && setShowSendModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-xl border p-6 sm:p-7 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <WaxSealVisual
+                  colorId={design.sealColorId}
+                  motifId={design.sealMotifId}
+                  initials={design.sealInitials}
+                  size="sm"
+                />
+                <div>
+                  <h3 className="font-display text-2xl font-medium leading-tight">
+                    Brief versiegeln &amp; zustellen
+                  </h3>
+                  <p className="text-xs mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+                    {title.trim() || 'Für meinen Lieblingsmenschen'} · Für{' '}
+                    {recipientName.trim() || 'Schatz'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => setShowSendModal(false)}
+                aria-label="Schließen"
+                className="p-1.5 rounded-lg opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ink-muted)' }}>
+                  An welche E-Mail-Adresse soll der Brief gehen?
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
+                  <input
+                    type="email"
+                    autoFocus
+                    value={recipientEmail}
+                    onChange={(e) => setRecipientEmail(e.target.value)}
+                    placeholder="partner@beispiel.de (optional – sonst nur als Link)"
+                    className="w-full pl-9 pr-3.5 py-2.5 rounded-lg border text-sm bg-transparent"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--ink-muted)' }}>
+                  Deine E-Mail für die Öffnungs-Benachrichtigung
+                </label>
+                <input
+                  type="email"
+                  value={senderEmail}
+                  onChange={(e) => setSenderEmail(e.target.value)}
+                  placeholder="deine@email.de"
+                  className="w-full px-3.5 py-2.5 rounded-lg border text-sm bg-transparent"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+              </div>
+
+              <div className="space-y-2.5">
+                <p className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
+                  Wann soll der Brief zugestellt werden?
+                </p>
+                <div
+                  className="grid grid-cols-2 gap-1 p-1 rounded-lg"
+                  style={{ backgroundColor: 'var(--surface)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryMode('now')}
+                    className="py-2 text-xs font-medium rounded-md cursor-pointer"
+                    style={
+                      deliveryMode === 'now'
+                        ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                        : { color: 'var(--ink-muted)' }
+                    }
+                  >
+                    Sofort zustellen
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeliveryMode('scheduled');
+                      if (!scheduledAt) setScheduledAt(getDefaultScheduleDateTime());
+                    }}
+                    className="py-2 text-xs font-medium rounded-md cursor-pointer"
+                    style={
+                      deliveryMode === 'scheduled'
+                        ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                        : { color: 'var(--ink-muted)' }
+                    }
+                  >
+                    Datum &amp; Uhrzeit wählen
+                  </button>
+                </div>
+
+                {deliveryMode === 'scheduled' && (
+                  <div className="space-y-3 pt-1">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs mb-1" style={{ color: 'var(--ink-muted)' }}>
+                          Datum
+                        </label>
+                        <div className="relative">
+                          <Calendar className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
+                          <input
+                            type="date"
+                            value={splitDateTime(scheduledAt).date}
+                            onChange={(e) =>
+                              setScheduledAt(
+                                combineDateTime(
+                                  e.target.value,
+                                  splitDateTime(scheduledAt).time || '20:00'
+                                )
+                              )
+                            }
+                            className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums"
+                            style={{ borderColor: 'var(--border)' }}
+                          />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs mb-1" style={{ color: 'var(--ink-muted)' }}>
+                          Uhrzeit
+                        </label>
+                        <div className="relative">
+                          <Clock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
+                          <input
+                            type="time"
+                            value={splitDateTime(scheduledAt).time}
+                            onChange={(e) =>
+                              setScheduledAt(
+                                combineDateTime(
+                                  splitDateTime(scheduledAt).date ||
+                                    splitDateTime(getDefaultScheduleDateTime()).date,
+                                  e.target.value
+                                )
+                              )
+                            }
+                            className="w-full pl-9 pr-3 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums"
+                            style={{ borderColor: 'var(--border)' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: 'Heute 20:00', val: () => buildQuickSchedule(0, 20, 0) },
+                        { label: 'Heute 22:00', val: () => buildQuickSchedule(0, 22, 0) },
+                        { label: 'Morgen 08:00', val: () => buildQuickSchedule(1, 8, 0) },
+                        { label: 'Morgen 20:00', val: () => buildQuickSchedule(1, 20, 0) },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setScheduledAt(preset.val())}
+                          className="px-2.5 py-1 text-xs rounded-md border cursor-pointer whitespace-nowrap"
+                          style={{
+                            borderColor: 'var(--border)',
+                            backgroundColor: 'var(--surface)',
+                            color: 'var(--ink)',
+                          }}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {errorMsg && (
+              <div className="p-3 rounded-lg border border-red-500/40 bg-red-500/10 text-xs text-red-700 dark:text-red-300">
+                {errorMsg}
+              </div>
+            )}
+
+            <div
+              className="pt-4 border-t flex items-center justify-end gap-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => setShowSendModal(false)}
+                className="px-4 py-2.5 rounded-lg border text-sm font-medium cursor-pointer"
+                style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                disabled={sending}
+                onClick={handleDeliver}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                <Send className="w-4 h-4" />
+                {sending
+                  ? 'Wird versiegelt …'
+                  : deliveryMode === 'scheduled'
+                    ? 'Zustellung planen'
+                    : 'Jetzt versiegeln & senden'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

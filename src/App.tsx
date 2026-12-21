@@ -159,6 +159,7 @@ function PrivateAtelierApp() {
         sealInitials: 'L&D',
         fontStyle: 'serif',
         stickers: [],
+        envelopeStickers: [],
         photoIds: [photoId],
       },
       status: 'draft',

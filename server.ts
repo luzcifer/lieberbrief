@@ -106,19 +106,23 @@ function sanitizeDesign(input: unknown): LetterDesign {
     ? (raw.themeId as ThemeId)
     : DEFAULT_DESIGN.themeId;
 
-  const stickers = Array.isArray(raw.stickers)
-    ? raw.stickers
-        .slice(0, 24)
-        .filter((s) => s && typeof s.stickerId === 'string')
-        .map((s) => ({
-          id: sanitizeString(s.id, 60) || crypto.randomUUID(),
-          stickerId: sanitizeString(s.stickerId, 60),
-          x: Math.max(0, Math.min(100, Number(s.x) || 50)),
-          y: Math.max(0, Math.min(100, Number(s.y) || 50)),
-          scale: Math.max(0.5, Math.min(2.2, Number(s.scale) || 1)),
-          rotation: Math.max(-45, Math.min(45, Number(s.rotation) || 0)),
-        }))
-    : [];
+  const sanitizeStickerList = (list: unknown) =>
+    Array.isArray(list)
+      ? list
+          .slice(0, 24)
+          .filter((s) => s && typeof s.stickerId === 'string')
+          .map((s) => ({
+            id: sanitizeString(s.id, 60) || crypto.randomUUID(),
+            stickerId: sanitizeString(s.stickerId, 60),
+            x: Math.max(0, Math.min(100, Number(s.x) || 50)),
+            y: Math.max(0, Math.min(100, Number(s.y) || 50)),
+            scale: Math.max(0.5, Math.min(2.2, Number(s.scale) || 1)),
+            rotation: Math.max(-180, Math.min(180, Number(s.rotation) || 0)),
+          }))
+      : [];
+
+  const stickers = sanitizeStickerList(raw.stickers);
+  const envelopeStickers = sanitizeStickerList(raw.envelopeStickers);
 
   const photoIds = Array.isArray(raw.photoIds)
     ? raw.photoIds
@@ -141,6 +145,7 @@ function sanitizeDesign(input: unknown): LetterDesign {
         ? raw.fontStyle
         : 'serif',
     stickers,
+    envelopeStickers,
     photoIds,
   };
 }
@@ -834,12 +839,14 @@ app.get('/api/public/letters/:token', (req, res) => {
     senderName: row.sender_name,
     design: {
       themeId: design.themeId,
+      paperId: design.paperId,
       backgroundId: design.backgroundId,
       stampId: design.stampId,
       postmarkCity: design.postmarkCity,
       sealColorId: design.sealColorId,
       sealMotifId: design.sealMotifId,
       sealInitials: design.sealInitials,
+      envelopeStickers: design.envelopeStickers,
     },
     requiresPin: Boolean(row.pin_hash),
     isLockedByDate,

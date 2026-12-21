@@ -34,6 +34,78 @@ export const THEMES: ThemeOption[] = [
   },
 ];
 
+export interface DesignPreset {
+  id: string;
+  name: string;
+  subtitle: string;
+  swatches: [string, string, string];
+  paperId: string;
+  backgroundId: string;
+  frameId: string;
+  stampId: string;
+  sealColorId: string;
+  sealMotifId: string;
+  fontStyle: 'serif' | 'italic' | 'sans';
+  postmarkCity?: string;
+}
+
+export const DESIGN_PRESETS: DesignPreset[] = [
+  {
+    id: 'harry-potter',
+    name: 'Harry Potter',
+    subtitle: 'Pergament, Eulenpost & Zauber-Siegel',
+    swatches: ['#EFE0BC', '#9B1422', '#C59A46'],
+    paperId: 'zauberpost-pergament',
+    backgroundId: 'zauberschloss-nacht',
+    frameId: 'zauber-pergament',
+    stampId: 'zauber-eule',
+    sealColorId: 'hogwarts-scharlach',
+    sealMotifId: 'zauber-wappen',
+    fontStyle: 'serif',
+    postmarkCity: 'Hogwarts',
+  },
+  {
+    id: 'pokemon',
+    name: 'Pokémon',
+    subtitle: 'Poké-Liebe Papier, Liebesball & Siegel',
+    swatches: ['#FFF7E4', '#D9363E', '#F2C138'],
+    paperId: 'poke-liebe-papier',
+    backgroundId: 'poke-sternenhimmel',
+    frameId: 'poke-herzrahmen',
+    stampId: 'poke-liebesball',
+    sealColorId: 'poke-rubin',
+    sealMotifId: 'poke-herzball',
+    fontStyle: 'sans',
+    postmarkCity: 'Alabastia',
+  },
+  {
+    id: 'atelier-klassik',
+    name: 'Atelier-Klassik',
+    subtitle: 'Büttenpapier Creme & Bordeaux-Siegel',
+    swatches: ['#FCF8F1', '#7A1F30', '#B89352'],
+    paperId: 'buetten-creme',
+    backgroundId: 'kerzenlicht-samt',
+    frameId: 'gold-doppellinie',
+    stampId: 'kuss-rose',
+    sealColorId: 'bordeaux',
+    sealMotifId: 'herz',
+    fontStyle: 'serif',
+  },
+  {
+    id: 'sinnliche-nacht',
+    name: 'Sinnliche Nacht',
+    subtitle: 'Samtschwarz, Gold & Mitternacht',
+    swatches: ['#171114', '#C93356', '#D8A48F'],
+    paperId: 'samtschwarz-gold',
+    backgroundId: 'mitternacht-wein',
+    frameId: 'jugendstil-ecken',
+    stampId: 'mondlicht-kuss',
+    sealColorId: 'samtschwarz',
+    sealMotifId: 'lippen',
+    fontStyle: 'italic',
+  },
+];
+
 export interface PaperOption {
   id: string;
   name: string;
@@ -119,6 +191,30 @@ export const PAPERS: PaperOption[] = [
     textureGradient:
       'radial-gradient(circle at 15% 85%, rgba(168,74,50,0.08), transparent 60%), linear-gradient(180deg, #FAF1EA 0%, #F4E3D7 100%)',
   },
+  {
+    id: 'zauberpost-pergament',
+    name: 'Harry Potter · Pergament',
+    mood: 'Magisch & antik-gold',
+    bgColor: '#EFE0BC',
+    textColor: '#2B1B12',
+    mutedColor: '#6E523A',
+    accentColor: '#8F1922',
+    borderColor: '#C5A267',
+    textureGradient:
+      'radial-gradient(circle at 50% 45%, rgba(255,248,225,0.68) 0%, rgba(235,214,170,0.3) 65%, rgba(173,132,74,0.22) 100%), linear-gradient(180deg, #F5E8C8 0%, #E7D2A4 100%)',
+  },
+  {
+    id: 'poke-liebe-papier',
+    name: 'Pokémon · Poké-Liebe',
+    mood: 'Verspielt & zuckersüß',
+    bgColor: '#FFFDF5',
+    textColor: '#25212C',
+    mutedColor: '#6F6174',
+    accentColor: '#D9363E',
+    borderColor: '#EBBEBC',
+    textureGradient:
+      'radial-gradient(circle at 86% 14%, rgba(255,213,79,0.22), transparent 45%), radial-gradient(circle at 12% 88%, rgba(244,143,177,0.18), transparent 48%), linear-gradient(180deg, #FFFDF7 0%, #FFF3E0 100%)',
+  },
 ];
 
 export interface BackgroundOption {
@@ -167,6 +263,22 @@ export const BACKGROUNDS: BackgroundOption[] = [
     styleBg: 'linear-gradient(145deg, #f2dde1 0%, #e7c9d0 55%, #dfbcc5 100%)',
     isDark: false,
   },
+  {
+    id: 'zauberschloss-nacht',
+    name: 'Harry Potter · Sternenhalle',
+    description: 'Verzauberte Nacht mit goldenem Kerzenschimmer',
+    styleBg:
+      'radial-gradient(circle at 22% 18%, rgba(245,196,105,0.22) 0%, transparent 38%), radial-gradient(circle at 82% 24%, rgba(155,20,34,0.24) 0%, transparent 42%), linear-gradient(150deg, #10152B 0%, #1C1630 52%, #0D0B18 100%)',
+    isDark: true,
+  },
+  {
+    id: 'poke-sternenhimmel',
+    name: 'Pokémon · Pastell-Himmel',
+    description: 'Verträumter Abendhimmel in Lavendel & Rosé',
+    styleBg:
+      'radial-gradient(circle at 80% 18%, rgba(255,221,115,0.34) 0%, transparent 45%), linear-gradient(145deg, #323E6E 0%, #6A4985 48%, #E68FA3 100%)',
+    isDark: true,
+  },
 ];
 
 export interface FrameOption {
@@ -180,17 +292,28 @@ export const FRAMES: FrameOption[] = [
   { id: 'jugendstil-ecken', name: 'Ornament-Ecken', subtitle: 'Romantische Eckverzierungen' },
   { id: 'samt-borduere', name: 'Sinnliche Bordüre', subtitle: 'Zarte Punktreihe & Innenrahmen' },
   { id: 'botanik-linie', name: 'Zarte Rosen-Linie', subtitle: 'Schlanker Rahmen mit Kopf-Ornament' },
+  { id: 'zauber-pergament', name: 'Harry Potter · Zauberrahmen', subtitle: 'Goldene Sterne & magische Ecken' },
+  { id: 'poke-herzrahmen', name: 'Pokémon · Herzrahmen', subtitle: 'Süße Poké-Herzen in allen Ecken' },
   { id: 'rahmenlos', name: 'Rahmenlos Minimal', subtitle: 'Pures Papier, voller Fokus auf Worte' },
 ];
 
 export interface StampOption {
   id: string;
   name: string;
-  category: 'Sinnlich' | 'Romantisch' | 'Leidenschaft';
+  category: 'Sinnlich' | 'Romantisch' | 'Leidenschaft' | 'Harry Potter' | 'Pokémon';
   valueLabel: string;
   subtitle: string;
   imageUrl?: string;
-  svgKey?: 'heartbeat' | 'forbidden' | 'hands' | 'candle' | 'keyhole';
+  svgKey?:
+    | 'heartbeat'
+    | 'forbidden'
+    | 'hands'
+    | 'candle'
+    | 'keyhole'
+    | 'hp-owl'
+    | 'hp-potion'
+    | 'pk-loveball'
+    | 'pk-pikachu';
   accentBg: string;
   accentInk: string;
 }
@@ -276,6 +399,46 @@ export const STAMPS: StampOption[] = [
     accentBg: '#3D1521',
     accentInk: '#F1D4A7',
   },
+  {
+    id: 'zauber-eule',
+    name: 'Eulenpost',
+    category: 'Harry Potter',
+    valueLabel: '9 ¾',
+    subtitle: 'Schnee-Eule mit versiegeltem Brief',
+    svgKey: 'hp-owl',
+    accentBg: '#1D1833',
+    accentInk: '#F5D68B',
+  },
+  {
+    id: 'zauber-liebestrank',
+    name: 'Amortentia',
+    category: 'Harry Potter',
+    valueLabel: 'MAGIE',
+    subtitle: 'Funkelnder Liebestrank voller Herzen',
+    svgKey: 'hp-potion',
+    accentBg: '#5D1528',
+    accentInk: '#FBD1DF',
+  },
+  {
+    id: 'poke-liebesball',
+    name: 'Liebes-Pokéball',
+    category: 'Pokémon',
+    valueLabel: 'LV.99',
+    subtitle: 'Rosa Sympathieball mit Herz-Glanz',
+    svgKey: 'pk-loveball',
+    accentBg: '#FFF1F4',
+    accentInk: '#D12F4B',
+  },
+  {
+    id: 'poke-pikachu',
+    name: 'Pikachu-Post',
+    category: 'Pokémon',
+    valueLabel: '♥ PIKA',
+    subtitle: 'Verliebtes Pikachu mit roten Wangen',
+    svgKey: 'pk-pikachu',
+    accentBg: '#FFF7D4',
+    accentInk: '#7A4809',
+  },
 ];
 
 export interface SealColorOption {
@@ -336,6 +499,30 @@ export const SEAL_COLORS: SealColorOption[] = [
     shadow: '#ADA08C',
     emboss: '#6C5646',
   },
+  {
+    id: 'hogwarts-scharlach',
+    name: 'Zauber-Scharlach',
+    base: '#9B1422',
+    highlight: '#CB2E3E',
+    shadow: '#5C0811',
+    emboss: '#F9E0A2',
+  },
+  {
+    id: 'poke-rubin',
+    name: 'Poké-Rubinrot',
+    base: '#D42A34',
+    highlight: '#F05660',
+    shadow: '#8A141C',
+    emboss: '#FFF6DE',
+  },
+  {
+    id: 'pikachu-gold',
+    name: 'Pikachu-Gold',
+    base: '#E2AE1E',
+    highlight: '#F8D460',
+    shadow: '#9B6F08',
+    emboss: '#4A2B0A',
+  },
 ];
 
 export interface SealMotifOption {
@@ -351,9 +538,20 @@ export const SEAL_MOTIFS: SealMotifOption[] = [
   { id: 'schluessel', name: 'Geheimnis' },
   { id: 'unendlich', name: 'Für immer' },
   { id: 'initialen', name: 'Eigene Initialen' },
+  { id: 'zauber-wappen', name: 'Harry Potter · Wappen' },
+  { id: 'zauber-brille', name: 'Harry · Blitz & Brille' },
+  { id: 'zauber-herz', name: 'Zauber-Heiligtümer' },
+  { id: 'poke-herzball', name: 'Pokémon · Herz-Ball' },
+  { id: 'poke-pikachu', name: 'Pokémon · Pikachu-Herz' },
 ];
 
-export type StickerCategory = 'Liebe' | 'Lust & Sexy' | 'Leidenschaft' | 'Botschaft';
+export type StickerCategory =
+  | 'Liebe'
+  | 'Lust & Sexy'
+  | 'Leidenschaft'
+  | 'Harry Potter'
+  | 'Pokémon'
+  | 'Botschaft';
 
 export interface StickerOption {
   id: string;
@@ -366,6 +564,28 @@ export interface StickerOption {
 }
 
 export const STICKERS: StickerOption[] = [
+  // Harry Potter — Süß & Verliebt
+  { id: 'hp-harry', label: 'Verliebter Harry', category: 'Harry Potter', kind: 'symbol', color: '#8F1922' },
+  { id: 'hp-hermine', label: 'Verliebte Hermine', category: 'Harry Potter', kind: 'symbol', color: '#7D3A28' },
+  { id: 'hp-ron', label: 'Verliebter Ron', category: 'Harry Potter', kind: 'symbol', color: '#C7522A' },
+  { id: 'hp-hedwig', label: 'Liebes-Hedwig', category: 'Harry Potter', kind: 'symbol', color: '#5A4738' },
+  { id: 'hp-dobby', label: 'Süßer Dobby', category: 'Harry Potter', kind: 'symbol', color: '#8A6B52' },
+  { id: 'hp-luna', label: 'Verträumte Luna', category: 'Harry Potter', kind: 'symbol', color: '#B5487A' },
+  { id: 'hp-liebestrank', label: 'Amortentia', category: 'Harry Potter', kind: 'symbol', color: '#D63D72' },
+  { id: 'hp-schnatz', label: 'Herz-Schnatz', category: 'Harry Potter', kind: 'symbol', color: '#C7962E' },
+  { id: 'badge-hp-immer', label: 'Immer. ♥', category: 'Harry Potter', kind: 'badge', displayText: 'Nach all dieser Zeit? Immer. ♥', color: '#F7E2AA', bg: '#5B111C' },
+  { id: 'badge-hp-verzaubert', label: 'Du verzauberst mich', category: 'Harry Potter', kind: 'badge', displayText: 'Du hast mich verzaubert ✨', color: '#6E1823', bg: '#F7EBD0' },
+
+  // Pokémon — Süß & Verliebt
+  { id: 'pk-pikachu', label: 'Verliebtes Pikachu', category: 'Pokémon', kind: 'symbol', color: '#E8B61F' },
+  { id: 'pk-glumanda', label: 'Verliebtes Glumanda', category: 'Pokémon', kind: 'symbol', color: '#EB6E2D' },
+  { id: 'pk-schiggy', label: 'Verliebtes Schiggy', category: 'Pokémon', kind: 'symbol', color: '#4AA8D8' },
+  { id: 'pk-bisasam', label: 'Verliebtes Bisasam', category: 'Pokémon', kind: 'symbol', color: '#4CA682' },
+  { id: 'pk-evoli', label: 'Kuschel-Evoli', category: 'Pokémon', kind: 'symbol', color: '#B97A45' },
+  { id: 'pk-pummeluff', label: 'Süßes Pummeluff', category: 'Pokémon', kind: 'symbol', color: '#EE8AB2' },
+  { id: 'pk-liebesball', label: 'Liebes-Pokéball', category: 'Pokémon', kind: 'symbol', color: '#DF4873' },
+  { id: 'badge-pk-waehle-dich', label: 'Ich wähle dich!', category: 'Pokémon', kind: 'badge', displayText: 'Ich wähle dich! ♥', color: '#FFF7E8', bg: '#D42A34' },
+
   // Symbole — Liebe
   { id: 'rose-blüte', label: 'Samtrose', category: 'Liebe', kind: 'symbol', color: '#8C1D35' },
   { id: 'doppelherz', label: 'Zwei Herzen', category: 'Liebe', kind: 'symbol', color: '#B02543' },

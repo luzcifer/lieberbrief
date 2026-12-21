@@ -100,6 +100,7 @@ export const DEFAULT_DESIGN: LetterDesign = {
   sealInitials: 'L&D',
   fontStyle: 'serif',
   stickers: [],
+  envelopeStickers: [],
   photoIds: [],
 };
 
@@ -278,6 +279,9 @@ export function parseDesign(jsonStr: string): LetterDesign {
       ...DEFAULT_DESIGN,
       ...parsed,
       stickers: Array.isArray(parsed?.stickers) ? parsed.stickers : [],
+      envelopeStickers: Array.isArray(parsed?.envelopeStickers)
+        ? parsed.envelopeStickers
+        : [],
       photoIds: Array.isArray(parsed?.photoIds) ? parsed.photoIds : [],
     };
   } catch {
