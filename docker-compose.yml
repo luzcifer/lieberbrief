@@ -9,7 +9,7 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - DATA_DIR=/app/data
-      - APP_URL=${APP_URL:-http://localhost:3000}
+      - APP_URL=${APP_URL:-https://love.chrisglumanda.duckdns.org}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - MARIADB_HOST=${MARIADB_HOST:-}
       - MARIADB_PORT=${MARIADB_PORT:-3306}

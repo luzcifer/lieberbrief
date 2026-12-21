@@ -25,6 +25,7 @@ import {
   getRawLetterByToken,
   getRepliesForLetter,
   getSessionUser,
+  getSetting,
   getUserById,
   hashSecret,
   initDatabase,
@@ -166,23 +167,62 @@ async function requireAuth(
   }
 }
 
+let detectedPublicUrl = '';
+
+function isLocalhostUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return (
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === '0.0.0.0' ||
+      parsed.hostname === '::1'
+    );
+  } catch {
+    return true;
+  }
+}
+
+function extractRequestOrigin(req?: Request): string | null {
+  if (!req) return null;
+  const rawProto =
+    (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() ||
+    req.protocol ||
+    'https';
+  const proto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+  const rawHost =
+    (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() ||
+    req.get('host')?.trim() ||
+    '';
+  if (!rawHost || !/^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(rawHost)) {
+    return null;
+  }
+  return `${proto}://${rawHost}`;
+}
+
 function getBaseUrl(req?: Request): string {
-  const configured = process.env.APP_URL?.trim();
+  const configured = process.env.APP_URL?.trim().replace(/\/+$/, '');
+  if (configured && configured !== 'MY_APP_URL' && !isLocalhostUrl(configured)) {
+    return configured;
+  }
+
+  const reqOrigin = extractRequestOrigin(req);
+  if (reqOrigin && !isLocalhostUrl(reqOrigin)) {
+    if (reqOrigin !== detectedPublicUrl) {
+      detectedPublicUrl = reqOrigin;
+      void setSetting('detected_public_url', reqOrigin).catch(() => {});
+    }
+    return reqOrigin;
+  }
+
+  if (detectedPublicUrl && !isLocalhostUrl(detectedPublicUrl)) {
+    return detectedPublicUrl;
+  }
+
   if (configured && configured !== 'MY_APP_URL') {
-    return configured.replace(/\/+$/, '');
+    return configured;
   }
-  if (req) {
-    const proto =
-      (req.headers['x-forwarded-proto'] as string)?.split(',')[0] ||
-      req.protocol ||
-      'http';
-    const host =
-      (req.headers['x-forwarded-host'] as string)?.split(',')[0] ||
-      req.get('host') ||
-      `localhost:${PORT}`;
-    return `${proto}://${host}`;
-  }
-  return `http://localhost:${PORT}`;
+  return reqOrigin || `http://localhost:${PORT}`;
 }
 
 function sanitizeString(value: unknown, maxLen: number): string {
@@ -1614,6 +1654,12 @@ setInterval(() => {
 
 async function startServer(): Promise<void> {
   await initDatabase();
+  const savedPublicUrl = ((await getSetting('detected_public_url')) || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (savedPublicUrl && !isLocalhostUrl(savedPublicUrl)) {
+    detectedPublicUrl = savedPublicUrl;
+  }
 
   if (!isProd) {
     const vite = await createViteServer({
