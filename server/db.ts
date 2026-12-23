@@ -898,6 +898,71 @@ export const DEFAULT_DESIGN: LetterDesign = {
   photoIds: [],
 };
 
+export function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+const ENC_PREFIX = 'enc:v1:';
+
+function getEncryptionKeyBuffer(): Buffer | null {
+  const raw = process.env.ENCRYPTION_KEY?.trim();
+  if (!raw) return null;
+  return crypto.createHash('sha256').update(raw).digest();
+}
+
+export function encryptAtRest(plaintext: string): string {
+  if (!plaintext || plaintext.startsWith(ENC_PREFIX)) return plaintext;
+  const key = getEncryptionKeyBuffer();
+  if (!key) return plaintext;
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([
+    cipher.update(plaintext, 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag();
+  return `${ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
+}
+
+export function decryptAtRest(stored: string): string {
+  if (!stored || !stored.startsWith(ENC_PREFIX)) return stored;
+  const key = getEncryptionKeyBuffer();
+  if (!key) {
+    console.warn(
+      '[security] ENCRYPTION_KEY ist nicht gesetzt, aber ein verschlüsselter DB-Wert wurde gefunden.'
+    );
+    return stored;
+  }
+  const rest = stored.slice(ENC_PREFIX.length);
+  const parts = rest.split(':');
+  if (parts.length !== 3) return stored;
+  const [ivHex, tagHex, ctHex] = parts;
+  try {
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      key,
+      Buffer.from(ivHex, 'hex')
+    );
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    const plain = Buffer.concat([
+      decipher.update(Buffer.from(ctHex, 'hex')),
+      decipher.final(),
+    ]);
+    return plain.toString('utf8');
+  } catch {
+    console.error('[security] Entschlüsselung eines DB-Werts fehlgeschlagen.');
+    return '';
+  }
+}
+
+function decryptUserRow(row: RawUserRow | undefined): RawUserRow | undefined {
+  if (!row) return undefined;
+  return {
+    ...row,
+    totp_secret: decryptAtRest(row.totp_secret),
+  };
+}
+
 export function hashSecret(secret: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(secret, salt, 64).toString('hex');
@@ -1052,14 +1117,16 @@ export async function findUserByUsernameOrEmail(
 ): Promise<RawUserRow | undefined> {
   const normalized = identifier.trim().toLowerCase();
   if (!normalized) return undefined;
-  return dbGet<RawUserRow>(
+  const row = await dbGet<RawUserRow>(
     'SELECT * FROM users WHERE LOWER(username) = ? OR (email <> ? AND LOWER(email) = ?) LIMIT 1',
     [normalized, '', normalized]
   );
+  return decryptUserRow(row);
 }
 
 export async function getUserById(id: string): Promise<RawUserRow | undefined> {
-  return dbGet<RawUserRow>('SELECT * FROM users WHERE id = ?', [id]);
+  const row = await dbGet<RawUserRow>('SELECT * FROM users WHERE id = ?', [id]);
+  return decryptUserRow(row);
 }
 
 export async function listUsers(): Promise<UserProfile[]> {
@@ -1091,7 +1158,7 @@ export async function createUser(params: {
       params.email.toLowerCase(),
       params.passwordHash,
       params.role,
-      params.totpSecret,
+      encryptAtRest(params.totpSecret),
       createdAt,
     ]
   );
@@ -1167,11 +1234,12 @@ export async function updateUserProfile(
 
 export async function createSession(userId: string): Promise<string> {
   const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashSessionToken(token);
   const now = new Date();
   const expires = new Date(now.getTime() + 1000 * 60 * 60 * 24 * 7); // 7 days
   await dbExec(
     'INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)',
-    [token, userId, now.toISOString(), expires.toISOString()]
+    [tokenHash, userId, now.toISOString(), expires.toISOString()]
   );
   return token;
 }
@@ -1180,13 +1248,28 @@ export async function getSessionUser(
   token: string | undefined
 ): Promise<RawUserRow | null> {
   if (!token) return null;
-  const session = await dbGet<{ user_id: string; expires_at: string }>(
-    'SELECT user_id, expires_at FROM sessions WHERE token = ?',
-    [token]
+  const tokenHash = hashSessionToken(token);
+  let session = await dbGet<{ token: string; user_id: string; expires_at: string }>(
+    'SELECT token, user_id, expires_at FROM sessions WHERE token = ?',
+    [tokenHash]
   );
+  // Seamless upgrade for legacy plaintext session tokens created before hashing
+  if (!session) {
+    const legacy = await dbGet<{ token: string; user_id: string; expires_at: string }>(
+      'SELECT token, user_id, expires_at FROM sessions WHERE token = ?',
+      [token]
+    );
+    if (legacy) {
+      await dbExec('UPDATE sessions SET token = ? WHERE token = ?', [
+        tokenHash,
+        token,
+      ]);
+      session = { ...legacy, token: tokenHash };
+    }
+  }
   if (!session || !session.user_id) return null;
   if (new Date(session.expires_at).getTime() < Date.now()) {
-    await dbExec('DELETE FROM sessions WHERE token = ?', [token]);
+    await dbExec('DELETE FROM sessions WHERE token = ?', [tokenHash]);
     return null;
   }
   const user = await getUserById(session.user_id);
@@ -1195,7 +1278,11 @@ export async function getSessionUser(
 }
 
 export async function deleteSession(token: string): Promise<void> {
-  await dbExec('DELETE FROM sessions WHERE token = ?', [token]);
+  const tokenHash = hashSessionToken(token);
+  await dbExec('DELETE FROM sessions WHERE token = ? OR token = ?', [
+    tokenHash,
+    token,
+  ]);
 }
 
 export async function pruneExpiredSessions(): Promise<void> {

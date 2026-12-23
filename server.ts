@@ -20,6 +20,7 @@ import {
   deleteSession,
   deleteSetting,
   enableUserTotp,
+  encryptAtRest,
   findUserByUsernameOrEmail,
   generateRecoveryCodesPlaintext,
   getDatabaseStatus,
@@ -98,7 +99,36 @@ const PORT = Number(process.env.PORT || '3000');
 const isProd = process.env.NODE_ENV === 'production';
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+// HTTP Security Headers (no extra runtime dependencies required)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+  if (isProd) {
+    res.setHeader(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' data: https://fonts.gstatic.com",
+        "img-src 'self' data: blob:",
+        "connect-src 'self'",
+        "frame-ancestors 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+      ].join('; ')
+    );
+  }
+  next();
+});
+
 app.use(express.json({ limit: '16mb' }));
 
 // Short-lived in-memory store for mandatory 2FA setup & login challenges (10 min TTL)
@@ -106,6 +136,9 @@ const pending2fa = new Map<string, PendingTwoFactorChallenge>();
 
 // Simple in-memory rate limiter for auth endpoints (per IP, 15 min window)
 const authAttempts = new Map<string, { count: number; resetAt: number }>();
+
+// Dedicated rate limiter for public letter PIN attempts (per IP+token and per token, 15 min window)
+const pinAttempts = new Map<string, { count: number; resetAt: number }>();
 
 function checkAuthRateLimit(req: Request, maxAttempts = 20): boolean {
   const key = req.ip || 'unknown';
@@ -119,6 +152,66 @@ function checkAuthRateLimit(req: Request, maxAttempts = 20): boolean {
   return entry.count <= maxAttempts;
 }
 
+function isPinRateLimited(req: Request, shareToken: string): boolean {
+  const now = Date.now();
+  const ipKey = `ip:${req.ip || 'unknown'}:${shareToken}`;
+  const tokenKey = `tok:${shareToken}`;
+  const ipEntry = pinAttempts.get(ipKey);
+  if (ipEntry && ipEntry.resetAt >= now && ipEntry.count >= 10) return true;
+  const tokEntry = pinAttempts.get(tokenKey);
+  if (tokEntry && tokEntry.resetAt >= now && tokEntry.count >= 25) return true;
+  return false;
+}
+
+function recordPinFailure(req: Request, shareToken: string): void {
+  const now = Date.now();
+  const windowMs = 15 * 60 * 1000;
+  for (const key of [`ip:${req.ip || 'unknown'}:${shareToken}`, `tok:${shareToken}`]) {
+    const entry = pinAttempts.get(key);
+    if (!entry || entry.resetAt < now) {
+      pinAttempts.set(key, { count: 1, resetAt: now + windowMs });
+    } else {
+      entry.count += 1;
+    }
+  }
+}
+
+function clearPinFailures(req: Request, shareToken: string): void {
+  pinAttempts.delete(`ip:${req.ip || 'unknown'}:${shareToken}`);
+}
+
+function hasValidImageMagicBytes(buffer: Buffer, mime: string): boolean {
+  if (mime === 'image/png') {
+    return (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  }
+  if (mime === 'image/jpeg') {
+    return (
+      buffer.length >= 3 &&
+      buffer[0] === 0xff &&
+      buffer[1] === 0xd8 &&
+      buffer[2] === 0xff
+    );
+  }
+  if (mime === 'image/webp') {
+    return (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    );
+  }
+  return false;
+}
+
 function prunePendingChallenges(): void {
   const now = Date.now();
   for (const [token, challenge] of pending2fa.entries()) {
@@ -129,6 +222,11 @@ function prunePendingChallenges(): void {
   for (const [key, entry] of authAttempts.entries()) {
     if (entry.resetAt < now) {
       authAttempts.delete(key);
+    }
+  }
+  for (const [key, entry] of pinAttempts.entries()) {
+    if (entry.resetAt < now) {
+      pinAttempts.delete(key);
     }
   }
 }
@@ -833,6 +931,7 @@ app.get('/api/uploads/:filename', (req, res) => {
     return;
   }
   res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(resolvedPath);
 });
 
@@ -1180,6 +1279,13 @@ app.post('/api/photos', requireAuth, async (req: AuthedRequest, res) => {
       return;
     }
 
+    if (!hasValidImageMagicBytes(buffer, mime)) {
+      res.status(400).json({
+        error: 'Der Dateiinhalt entspricht keinem gültigen PNG-, JPEG- oder WebP-Bild.',
+      });
+      return;
+    }
+
     const id = crypto.randomUUID();
     const filename = `${id}.${ext}`;
     const targetPath = path.resolve(UPLOADS_DIR, filename);
@@ -1427,7 +1533,7 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
         await setSetting('smtp_from', sanitizeString(s.from, 160));
       }
       if (typeof s.pass === 'string' && s.pass.length > 0) {
-        await setSetting('smtp_pass', s.pass.slice(0, 256));
+        await setSetting('smtp_pass', encryptAtRest(s.pass.slice(0, 256)));
       }
     }
 
@@ -1676,13 +1782,21 @@ app.post('/api/public/letters/:token/open', async (req, res) => {
     }
 
     if (row.pin_hash) {
+      if (isPinRateLimited(req, row.share_token)) {
+        res.status(429).json({
+          error: 'Zu viele falsche PIN-Versuche. Bitte warte einige Minuten.',
+        });
+        return;
+      }
       const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
       if (!pin || !verifySecret(pin, row.pin_hash)) {
+        recordPinFailure(req, row.share_token);
         res.status(403).json({
           error: 'Die eingegebene Brief-PIN stimmt leider nicht.',
         });
         return;
       }
+      clearPinFailures(req, row.share_token);
     }
 
     const nowIso = new Date().toISOString();
@@ -1758,14 +1872,30 @@ app.post('/api/public/letters/:token/reply', async (req, res) => {
       return;
     }
 
+    if (row.unlock_at && new Date(row.unlock_at).getTime() > Date.now()) {
+      res.status(423).json({
+        error: 'Dieses Wachssiegel ist noch als Zeitkapsel versiegelt.',
+        unlockAt: row.unlock_at,
+      });
+      return;
+    }
+
     if (row.pin_hash) {
+      if (isPinRateLimited(req, row.share_token)) {
+        res.status(429).json({
+          error: 'Zu viele falsche PIN-Versuche. Bitte warte einige Minuten.',
+        });
+        return;
+      }
       const pin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
       if (!pin || !verifySecret(pin, row.pin_hash)) {
+        recordPinFailure(req, row.share_token);
         res.status(403).json({
           error: 'Bitte entsperre den Brief zuerst mit der gültigen PIN.',
         });
         return;
       }
+      clearPinFailures(req, row.share_token);
     }
 
     const message = sanitizeString(req.body?.message, 2000);

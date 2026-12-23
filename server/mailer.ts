@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { getSetting } from './db.ts';
+import { decryptAtRest, getSetting } from './db.ts';
 
 export interface SmtpResolvedConfig {
   source: 'env' | 'db' | 'none';
@@ -46,7 +46,7 @@ export async function getSmtpConfig(): Promise<SmtpResolvedConfig> {
     const port = Number((await getSetting('smtp_port')) || '587');
     const secure = (await getSetting('smtp_secure')) === 'true' || port === 465;
     const user = (await getSetting('smtp_user'))?.trim() || '';
-    const pass = (await getSetting('smtp_pass')) || '';
+    const pass = decryptAtRest((await getSetting('smtp_pass')) || '');
     const from = (await getSetting('smtp_from'))?.trim() || user || 'liebespost@localhost';
     return {
       source: 'db',

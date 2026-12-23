@@ -23,6 +23,7 @@ services:
       - SMTP_PASS=${SMTP_PASS:-}
       - SMTP_FROM=${SMTP_FROM:-}
       - GMAIL_SENDER_NOTICE=${GMAIL_SENDER_NOTICE:-}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
     volumes:
       - liebespost_data:/app/data
 
