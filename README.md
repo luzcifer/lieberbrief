@@ -136,6 +136,19 @@ Die App startet auf `http://localhost:3000`. Weitere hilfreiche Skripte:
 
 ---
 
+## Android-App
+
+Unter [`android/`](./android) liegt eine native **Kotlin + Jetpack Compose** Begleit-App für unterwegs:
+
+- Konfigurierbare Server-URL (HTTPS) mit Login & Pflicht-2FA (Bearer-Token-Auth)
+- Offline-Entwürfe per DataStore, Postfach (`Entwürfe` / `Gesendet` / `Lokal`) & Terminversand
+- Foto-Upload (automatisch komprimiert), KI-Gedicht-Generator & KI-Rechtschreibprüfung
+- Komplettes **Gestalten-Studio** mit allen Vorlagen, Papieren, Hintergründen, Rahmen, Schriftarten, Briefmarken, Wachssiegeln und 118 Stickern (inkl. direkt editierbarer Grußformel)
+
+Die fertige **`Liebespost.apk`** findest du unter den [GitHub Releases](https://github.com/luzcifer/lieberbrief/releases).
+
+---
+
 ## Lizenz
 
 Private Nutzung & Self-Hosting. Passe das Projekt nach Belieben für dich und deine Familie an.
