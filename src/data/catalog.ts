@@ -51,6 +51,90 @@ export interface DesignPreset {
 
 export const DESIGN_PRESETS: DesignPreset[] = [
   {
+    id: 'anime',
+    name: 'Anime & Sakura',
+    subtitle: 'Kirschblüten-Himmel, Anime-Schrift & Kawaii-Siegel',
+    swatches: ['#FFF4F8', '#E24E87', '#5E68B8'],
+    paperId: 'anime-sakura',
+    backgroundId: 'anime-nachthimmel',
+    frameId: 'anime-sternrahmen',
+    stampId: 'anime-sakura',
+    sealColorId: 'anime-sakura',
+    sealMotifId: 'anime-sakura',
+    fontStyle: 'anime',
+    postmarkCity: 'Tokio',
+  },
+  {
+    id: 'mustang',
+    name: 'Ford Mustang',
+    subtitle: 'Racing-Stripes, Pony-Siegel & Chrom-Rahmen',
+    swatches: ['#F6F7FA', '#B81D24', '#1A2D4F'],
+    paperId: 'mustang-racing',
+    backgroundId: 'mustang-asphalt',
+    frameId: 'mustang-chrom',
+    stampId: 'mustang-pony',
+    sealColorId: 'mustang-rot',
+    sealMotifId: 'mustang-pony',
+    fontStyle: 'harley',
+    postmarkCity: 'Detroit',
+  },
+  {
+    id: 'motorrad',
+    name: 'Motorrad & Route 66',
+    subtitle: 'Biker-Leder, Harley-Schrift & Flügelrad-Siegel',
+    swatches: ['#1E1A18', '#E06B1F', '#C7A15A'],
+    paperId: 'motorrad-leder',
+    backgroundId: 'motorrad-highway',
+    frameId: 'motorrad-nieten',
+    stampId: 'motorrad-chopper',
+    sealColorId: 'harley-orange',
+    sealMotifId: 'motorrad-fluegel',
+    fontStyle: 'harley',
+    postmarkCity: 'Route 66',
+  },
+  {
+    id: 'herr-der-ringe',
+    name: 'Herr der Ringe',
+    subtitle: 'Mittelerde-Pergament, HdR-Schrift & Ring-Siegel',
+    swatches: ['#EFE3C4', '#9A6F26', '#2C4A34'],
+    paperId: 'hdr-mittelerde',
+    backgroundId: 'hdr-auenland',
+    frameId: 'hdr-elbenranke',
+    stampId: 'hdr-ring',
+    sealColorId: 'hdr-ringgold',
+    sealMotifId: 'hdr-ring',
+    fontStyle: 'hdr',
+    postmarkCity: 'Auenland',
+  },
+  {
+    id: 'avatar',
+    name: 'Avatar · 4 Elemente',
+    subtitle: 'Luft, Wasser, Erde & Feuer im Gleichgewicht',
+    swatches: ['#FBF6EA', '#2A7CA8', '#D96B27'],
+    paperId: 'avatar-elemente',
+    backgroundId: 'avatar-tempel',
+    frameId: 'avatar-vier-elemente',
+    stampId: 'avatar-elemente',
+    sealColorId: 'avatar-luftblau',
+    sealMotifId: 'avatar-elemente',
+    fontStyle: 'serif',
+    postmarkCity: 'Ba Sing Se',
+  },
+  {
+    id: 'disney',
+    name: 'Disney · Märchen',
+    subtitle: 'Sternenstaub-Papier, Märchen-Schrift & Schloss-Siegel',
+    swatches: ['#F8F5FF', '#3A58B8', '#E5B43B'],
+    paperId: 'disney-maerchen',
+    backgroundId: 'disney-sternenacht',
+    frameId: 'disney-sternenstaub',
+    stampId: 'disney-schloss',
+    sealColorId: 'disney-koenigsblau',
+    sealMotifId: 'disney-schloss',
+    fontStyle: 'disney',
+    postmarkCity: 'Märchenland',
+  },
+  {
     id: 'lovecraft',
     name: 'H.P. Lovecraft',
     subtitle: 'Arkham-Pergament, Schriftart & Cthulhu-Siegel',
@@ -397,6 +481,78 @@ export const PAPERS: PaperOption[] = [
     textureGradient:
       'radial-gradient(circle at 86% 14%, rgba(255,213,79,0.22), transparent 45%), radial-gradient(circle at 12% 88%, rgba(244,143,177,0.18), transparent 48%), linear-gradient(180deg, #FFFDF7 0%, #FFF3E0 100%)',
   },
+  {
+    id: 'anime-sakura',
+    name: 'Anime · Sakura-Traum',
+    mood: 'Verträumt, kawaii & pastell',
+    bgColor: '#FFF5F9',
+    textColor: '#2B1F38',
+    mutedColor: '#765D88',
+    accentColor: '#DF4884',
+    borderColor: '#F1BDD4',
+    textureGradient:
+      'radial-gradient(circle at 85% 15%, rgba(255,168,208,0.28), transparent 46%), radial-gradient(circle at 14% 86%, rgba(144,162,245,0.2), transparent 50%), linear-gradient(180deg, #FFF9FC 0%, #FCEEF6 100%)',
+  },
+  {
+    id: 'mustang-racing',
+    name: 'Ford Mustang · GT-Edition',
+    mood: 'Sportlich, ikonisch & kraftvoll',
+    bgColor: '#F5F7FA',
+    textColor: '#17202E',
+    mutedColor: '#56647A',
+    accentColor: '#B81D24',
+    borderColor: '#BCC8DA',
+    textureGradient:
+      'linear-gradient(90deg, transparent 0%, transparent 45%, rgba(26,45,79,0.06) 45%, rgba(26,45,79,0.06) 48.5%, transparent 48.5%, transparent 51.5%, rgba(26,45,79,0.06) 51.5%, rgba(26,45,79,0.06) 55%, transparent 55%), linear-gradient(180deg, #FAFBFE 0%, #EDF1F7 100%)',
+  },
+  {
+    id: 'motorrad-leder',
+    name: 'Motorrad · Biker-Leder',
+    mood: 'Freiheit, Asphalt & Chrom',
+    bgColor: '#1E1A18',
+    textColor: '#F5ECE2',
+    mutedColor: '#B8A695',
+    accentColor: '#E57424',
+    borderColor: '#4A3C32',
+    textureGradient:
+      'radial-gradient(circle at 18% 16%, rgba(229,116,36,0.16), transparent 50%), linear-gradient(180deg, #25201D 0%, #161311 100%)',
+  },
+  {
+    id: 'hdr-mittelerde',
+    name: 'Herr der Ringe · Mittelerde',
+    mood: 'Episch, antik & goldverziert',
+    bgColor: '#F0E4C7',
+    textColor: '#2A1D12',
+    mutedColor: '#6E573E',
+    accentColor: '#9A6F26',
+    borderColor: '#C9AD74',
+    textureGradient:
+      'radial-gradient(circle at 50% 45%, rgba(255,249,229,0.72), rgba(224,200,152,0.28) 68%, rgba(154,111,38,0.2) 100%), linear-gradient(180deg, #F6ECD4 0%, #E7D4AB 100%)',
+  },
+  {
+    id: 'avatar-elemente',
+    name: 'Avatar · Vier Elemente',
+    mood: 'Harmonisch, elementar & klar',
+    bgColor: '#FBF7EE',
+    textColor: '#23272A',
+    mutedColor: '#66635A',
+    accentColor: '#2A7CA8',
+    borderColor: '#D6C7A8',
+    textureGradient:
+      'radial-gradient(circle at 14% 14%, rgba(102,190,224,0.18), transparent 44%), radial-gradient(circle at 86% 14%, rgba(235,126,56,0.16), transparent 44%), radial-gradient(circle at 14% 88%, rgba(114,168,94,0.16), transparent 44%), linear-gradient(180deg, #FDFBF4 0%, #F4ECDC 100%)',
+  },
+  {
+    id: 'disney-maerchen',
+    name: 'Disney · Sternenstaub',
+    mood: 'Märchenhaft, zauberhaft & königlich',
+    bgColor: '#F8F5FF',
+    textColor: '#1E2242',
+    mutedColor: '#636894',
+    accentColor: '#3A58B8',
+    borderColor: '#C9C4EB',
+    textureGradient:
+      'radial-gradient(circle at 82% 14%, rgba(242,198,84,0.24), transparent 45%), radial-gradient(circle at 18% 85%, rgba(132,162,245,0.2), transparent 50%), linear-gradient(180deg, #FDFCFF 0%, #EFEBF9 100%)',
+  },
 ];
 
 export interface BackgroundOption {
@@ -517,6 +673,54 @@ export const BACKGROUNDS: BackgroundOption[] = [
       'radial-gradient(circle at 80% 18%, rgba(255,221,115,0.34) 0%, transparent 45%), linear-gradient(145deg, #323E6E 0%, #6A4985 48%, #E68FA3 100%)',
     isDark: true,
   },
+  {
+    id: 'anime-nachthimmel',
+    name: 'Anime · Sternen-Sakura',
+    description: 'Indigo-Nachthimmel mit Sternschnuppen & Kirschblüten-Glanz',
+    styleBg:
+      'radial-gradient(circle at 20% 20%, rgba(244,126,180,0.34) 0%, transparent 44%), radial-gradient(circle at 82% 76%, rgba(124,158,255,0.28) 0%, transparent 46%), linear-gradient(150deg, #161838 0%, #2C2454 54%, #1A1633 100%)',
+    isDark: true,
+  },
+  {
+    id: 'mustang-asphalt',
+    name: 'Ford Mustang · Mitternachts-Asphalt',
+    description: 'Dunkler Rennstrecken-Asphalt mit Rot- & Chrom-Schimmer',
+    styleBg:
+      'radial-gradient(circle at 22% 18%, rgba(184,29,36,0.32) 0%, transparent 44%), radial-gradient(circle at 80% 80%, rgba(44,76,128,0.32) 0%, transparent 46%), linear-gradient(150deg, #10151F 0%, #1B2433 55%, #0C1018 100%)',
+    isDark: true,
+  },
+  {
+    id: 'motorrad-highway',
+    name: 'Motorrad · Sonnenuntergang Route 66',
+    description: 'Glühender Abendhimmel über dem endlosen Highway',
+    styleBg:
+      'radial-gradient(circle at 78% 18%, rgba(235,122,38,0.38) 0%, transparent 46%), linear-gradient(150deg, #1A1210 0%, #3E2115 50%, #140F0E 100%)',
+    isDark: true,
+  },
+  {
+    id: 'hdr-auenland',
+    name: 'Herr der Ringe · Mittelerde-Wald',
+    description: 'Tiefes Elben-Waldgrün mit warmem Ringgold-Schimmer',
+    styleBg:
+      'radial-gradient(circle at 25% 18%, rgba(212,168,72,0.28) 0%, transparent 44%), linear-gradient(150deg, #101F17 0%, #1D3426 52%, #0C1711 100%)',
+    isDark: true,
+  },
+  {
+    id: 'avatar-tempel',
+    name: 'Avatar · Harmonie der Elemente',
+    description: 'Sanftes Himmelsblau, Morgenlicht & goldene Wolken',
+    styleBg:
+      'radial-gradient(circle at 22% 18%, rgba(242,158,76,0.32) 0%, transparent 44%), radial-gradient(circle at 80% 78%, rgba(56,158,198,0.34) 0%, transparent 46%), linear-gradient(150deg, #153447 0%, #245770 52%, #1B3B45 100%)',
+    isDark: true,
+  },
+  {
+    id: 'disney-sternenacht',
+    name: 'Disney · Zauberschloss-Nacht',
+    description: 'Königliches Märchenblau mit goldenem Feuerwerk-Glanz',
+    styleBg:
+      'radial-gradient(circle at 50% 14%, rgba(247,208,96,0.34) 0%, transparent 42%), radial-gradient(circle at 82% 82%, rgba(146,104,224,0.3) 0%, transparent 45%), linear-gradient(150deg, #121D4F 0%, #233782 52%, #141942 100%)',
+    isDark: true,
+  },
 ];
 
 export interface FrameOption {
@@ -539,6 +743,12 @@ export const FRAMES: FrameOption[] = [
   { id: 'winter-eisblume', name: 'Winter · Eisblume', subtitle: 'Frostige Schneekristall-Ecken' },
   { id: 'zauber-pergament', name: 'Harry Potter · Zauberrahmen', subtitle: 'Goldene Sterne & magische Ecken' },
   { id: 'poke-herzrahmen', name: 'Pokémon · Herzrahmen', subtitle: 'Süße Poké-Herzen in allen Ecken' },
+  { id: 'anime-sternrahmen', name: 'Anime · Sternen-Sakura', subtitle: 'Glitzersterne & zarte Blüten-Ecken' },
+  { id: 'mustang-chrom', name: 'Ford Mustang · Chrom-Linie', subtitle: 'Sportliche Rennstreifen & Doppelchrom' },
+  { id: 'motorrad-nieten', name: 'Motorrad · Biker-Nieten', subtitle: 'Robuster Leder- & Chromnieten-Rahmen' },
+  { id: 'hdr-elbenranke', name: 'Herr der Ringe · Elbenranke', subtitle: 'Goldene Elben-Ornamente & Ring-Zierde' },
+  { id: 'avatar-vier-elemente', name: 'Avatar · Vier Elemente', subtitle: 'Luft, Wasser, Erde & Feuer in den Ecken' },
+  { id: 'disney-sternenstaub', name: 'Disney · Sternenstaub', subtitle: 'Märchenhafte Funkelsterne & Goldbogen' },
   { id: 'rahmenlos', name: 'Rahmenlos Minimal', subtitle: 'Pures Papier, voller Fokus auf Worte' },
 ];
 
@@ -554,7 +764,13 @@ export interface StampOption {
     | 'H.P. Lovecraft'
     | 'Yoga'
     | 'Weihnachten'
-    | 'Jahreszeiten';
+    | 'Jahreszeiten'
+    | 'Anime'
+    | 'Autos'
+    | 'Motorrad'
+    | 'Herr der Ringe'
+    | 'Avatar'
+    | 'Disney';
   valueLabel: string;
   subtitle: string;
   imageUrl?: string;
@@ -575,7 +791,13 @@ export interface StampOption {
     | 'sn-spring'
     | 'sn-summer'
     | 'sn-autumn'
-    | 'sn-winter';
+    | 'sn-winter'
+    | 'an-sakura'
+    | 'mu-pony'
+    | 'mo-chopper'
+    | 'hr-ring'
+    | 'av-elements'
+    | 'ds-castle';
   accentBg: string;
   accentInk: string;
 }
@@ -781,6 +1003,66 @@ export const STAMPS: StampOption[] = [
     accentBg: '#FFF7D4',
     accentInk: '#7A4809',
   },
+  {
+    id: 'anime-sakura',
+    name: 'Sakura-Anime',
+    category: 'Anime',
+    valueLabel: '恋 ♥',
+    subtitle: 'Kirschblüten & Sternschnuppen-Post',
+    svgKey: 'an-sakura',
+    accentBg: '#231D46',
+    accentInk: '#FFB6D3',
+  },
+  {
+    id: 'mustang-pony',
+    name: 'Mustang GT',
+    category: 'Autos',
+    valueLabel: 'V8 ♥',
+    subtitle: 'Wildpferd & Rennstreifen-Marke',
+    svgKey: 'mu-pony',
+    accentBg: '#162542',
+    accentInk: '#F0F4FA',
+  },
+  {
+    id: 'motorrad-chopper',
+    name: 'Biker-Post',
+    category: 'Motorrad',
+    valueLabel: 'RT 66',
+    subtitle: 'Klassischer Chopper & Freiheit',
+    svgKey: 'mo-chopper',
+    accentBg: '#1C1715',
+    accentInk: '#F0903C',
+  },
+  {
+    id: 'hdr-ring',
+    name: 'Der Eine Ring',
+    category: 'Herr der Ringe',
+    valueLabel: 'MITTEL',
+    subtitle: 'Goldener Ring & Elbensterne',
+    svgKey: 'hr-ring',
+    accentBg: '#1C2E22',
+    accentInk: '#F0CC74',
+  },
+  {
+    id: 'avatar-elemente',
+    name: 'Vier Elemente',
+    category: 'Avatar',
+    valueLabel: 'AVATAR',
+    subtitle: 'Luft, Wasser, Erde & Feuer vereint',
+    svgKey: 'av-elements',
+    accentBg: '#193748',
+    accentInk: '#F5E4C3',
+  },
+  {
+    id: 'disney-schloss',
+    name: 'Märchenpost',
+    category: 'Disney',
+    valueLabel: '★ WISH',
+    subtitle: 'Zauberschloss unter Sternschnuppe',
+    svgKey: 'ds-castle',
+    accentBg: '#182866',
+    accentInk: '#F7D774',
+  },
 ];
 
 export interface SealColorOption {
@@ -921,6 +1203,54 @@ export const SEAL_COLORS: SealColorOption[] = [
     shadow: '#9B6F08',
     emboss: '#4A2B0A',
   },
+  {
+    id: 'anime-sakura',
+    name: 'Anime · Sakura-Pink',
+    base: '#DF5A94',
+    highlight: '#F788B8',
+    shadow: '#992D5D',
+    emboss: '#FFF5FA',
+  },
+  {
+    id: 'mustang-rot',
+    name: 'Mustang · Race-Red',
+    base: '#B81D24',
+    highlight: '#E34048',
+    shadow: '#730D12',
+    emboss: '#F2F5FA',
+  },
+  {
+    id: 'harley-orange',
+    name: 'Motorrad · Biker-Orange',
+    base: '#D66418',
+    highlight: '#F58A42',
+    shadow: '#8A3B08',
+    emboss: '#1E1612',
+  },
+  {
+    id: 'hdr-ringgold',
+    name: 'Herr der Ringe · Ringgold',
+    base: '#B88928',
+    highlight: '#E6BD5A',
+    shadow: '#755310',
+    emboss: '#FFF7DF',
+  },
+  {
+    id: 'avatar-luftblau',
+    name: 'Avatar · Luftnomaden-Blau',
+    base: '#2D82B5',
+    highlight: '#5EB2E2',
+    shadow: '#174C6E',
+    emboss: '#F7F2E4',
+  },
+  {
+    id: 'disney-koenigsblau',
+    name: 'Disney · Märchenblau',
+    base: '#2B48A8',
+    highlight: '#5273DB',
+    shadow: '#162766',
+    emboss: '#FBE08B',
+  },
 ];
 
 export interface SealMotifOption {
@@ -936,6 +1266,12 @@ export const SEAL_MOTIFS: SealMotifOption[] = [
   { id: 'schluessel', name: 'Geheimnis' },
   { id: 'unendlich', name: 'Für immer' },
   { id: 'initialen', name: 'Eigene Initialen' },
+  { id: 'anime-sakura', name: 'Anime · Sakura & Stern' },
+  { id: 'mustang-pony', name: 'Ford Mustang · Wildpferd' },
+  { id: 'motorrad-fluegel', name: 'Motorrad · Flügelrad' },
+  { id: 'hdr-ring', name: 'Herr der Ringe · Der Ring' },
+  { id: 'avatar-elemente', name: 'Avatar · Vier Elemente' },
+  { id: 'disney-schloss', name: 'Disney · Märchenschloss' },
   { id: 'lovecraft-cthulhu', name: 'Lovecraft · Cthulhu' },
   { id: 'lovecraft-stern', name: 'Lovecraft · Älteres Zeichen' },
   { id: 'yoga-lotus', name: 'Yoga · Lotusblüte' },
@@ -954,6 +1290,12 @@ export const SEAL_MOTIFS: SealMotifOption[] = [
 ];
 
 export type StickerCategory =
+  | 'Anime'
+  | 'Autos'
+  | 'Motorrad'
+  | 'Herr der Ringe'
+  | 'Avatar'
+  | 'Disney'
   | 'H.P. Lovecraft'
   | 'Yoga'
   | 'Weihnachten'
@@ -976,6 +1318,48 @@ export interface StickerOption {
 }
 
 export const STICKERS: StickerOption[] = [
+  // Anime — Kawaii, Sakura & Sternenlicht
+  { id: 'an-chibi-herz', label: 'Chibi-Herz', category: 'Anime', kind: 'symbol', color: '#E24E87' },
+  { id: 'an-torii', label: 'Sakura-Torii', category: 'Anime', kind: 'symbol', color: '#C92B3E' },
+  { id: 'an-ramen', label: 'Liebes-Ramen', category: 'Anime', kind: 'symbol', color: '#D96B27' },
+  { id: 'an-katze', label: 'Glückskatze Neko', category: 'Anime', kind: 'symbol', color: '#E29838' },
+  { id: 'badge-an-daisuki', label: 'Daisuki ♥', category: 'Anime', kind: 'badge', displayText: 'Daisuki! ♥ (Ich liebe dich)', color: '#FFF4F8', bg: '#C93874' },
+
+  // Autos (Ford Mustang) — Classic Pony-Car
+  { id: 'mu-mustang', label: 'Ford Mustang Fastback', category: 'Autos', kind: 'symbol', color: '#B81D24' },
+  { id: 'mu-pony', label: 'Mustang-Wildpferd', category: 'Autos', kind: 'symbol', color: '#1E345A' },
+  { id: 'mu-tacho', label: 'Vollgas-Tacho', category: 'Autos', kind: 'symbol', color: '#C62828' },
+  { id: 'mu-v8', label: 'V8-Herz', category: 'Autos', kind: 'symbol', color: '#24344D' },
+  { id: 'badge-mu-mustang', label: 'Mein Traumwagen', category: 'Autos', kind: 'badge', displayText: 'Herz auf 8 Zylindern ♥', color: '#F4F7FC', bg: '#162542' },
+
+  // Motorrad — Biker & Freiheit
+  { id: 'mo-chopper', label: 'Classic Chopper', category: 'Motorrad', kind: 'symbol', color: '#D66418' },
+  { id: 'mo-helm', label: 'Biker-Helm', category: 'Motorrad', kind: 'symbol', color: '#2B2522' },
+  { id: 'mo-fluegelrad', label: 'Flügelrad', category: 'Motorrad', kind: 'symbol', color: '#C9953B' },
+  { id: 'mo-route66', label: 'Route 66 Schild', category: 'Motorrad', kind: 'symbol', color: '#1F1B1A' },
+  { id: 'badge-mo-ride', label: 'Ride Together', category: 'Motorrad', kind: 'badge', displayText: 'Ride Together Forever ♥', color: '#FDE9D2', bg: '#211915' },
+
+  // Herr der Ringe — Mittelerde
+  { id: 'hr-ring', label: 'Der Eine Ring', category: 'Herr der Ringe', kind: 'symbol', color: '#C9962B' },
+  { id: 'hr-baum', label: 'Weißer Baum', category: 'Herr der Ringe', kind: 'symbol', color: '#3E5B48' },
+  { id: 'hr-auenland', label: 'Hobbit-Tür', category: 'Herr der Ringe', kind: 'symbol', color: '#3B7A4A' },
+  { id: 'hr-blatt', label: 'Elben-Brosche', category: 'Herr der Ringe', kind: 'symbol', color: '#2F6F4E' },
+  { id: 'badge-hr-einring', label: 'Mein Schatz', category: 'Herr der Ringe', kind: 'badge', displayText: 'Ein Herz, sie zu binden ♥', color: '#FCE9B8', bg: '#243628' },
+
+  // Avatar — Herr der Elemente
+  { id: 'av-elemente', label: '4-Elemente-Kreis', category: 'Avatar', kind: 'symbol', color: '#2A7CA8' },
+  { id: 'av-bison', label: 'Himmelsbison', category: 'Avatar', kind: 'symbol', color: '#7D6852' },
+  { id: 'av-lotus', label: 'Weißer Lotus', category: 'Avatar', kind: 'symbol', color: '#B5893E' },
+  { id: 'av-pfeil', label: 'Luftbändiger-Pfeil', category: 'Avatar', kind: 'symbol', color: '#2E98D4' },
+  { id: 'badge-av-elemente', label: 'Mein Gleichgewicht', category: 'Avatar', kind: 'badge', displayText: 'Du bist mein Gleichgewicht ✦', color: '#FFF7E8', bg: '#215B78' },
+
+  // Disney — Märchenhaft & Verliebt
+  { id: 'ds-schloss', label: 'Märchenschloss', category: 'Disney', kind: 'symbol', color: '#3A58B8' },
+  { id: 'ds-rose', label: 'Verzauberte Rose', category: 'Disney', kind: 'symbol', color: '#C62442' },
+  { id: 'ds-krone', label: 'Märchen-Krone', category: 'Disney', kind: 'symbol', color: '#D9A426' },
+  { id: 'ds-schuh', label: 'Gläserner Schuh', category: 'Disney', kind: 'symbol', color: '#5FA6DE' },
+  { id: 'badge-ds-traum', label: 'Wie im Märchen', category: 'Disney', kind: 'badge', displayText: 'Und sie lebten glücklich … ♥', color: '#FCE79C', bg: '#1D2F73' },
+
   // H.P. Lovecraft — Kosmisch & Verliebt
   { id: 'lc-cthulhu', label: 'Verliebter Cthulhu', category: 'H.P. Lovecraft', kind: 'symbol', color: '#246B57' },
   { id: 'lc-necronomicon', label: 'Liebes-Grimoire', category: 'H.P. Lovecraft', kind: 'symbol', color: '#3E2D24' },

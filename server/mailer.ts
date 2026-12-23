@@ -259,6 +259,63 @@ export function buildPartnerReplyEmailHtml(params: {
 </html>`;
 }
 
+export function buildRecoveryCodesEmailHtml(params: {
+  displayName: string;
+  username: string;
+  codes: string[];
+  mailboxUrl: string;
+}): string {
+  const name = escapeHtml(params.displayName || params.username);
+  const username = escapeHtml(params.username);
+  const mailboxUrl = escapeHtml(params.mailboxUrl);
+  const gmailNotice = escapeHtml(getGmailSenderNotice());
+  const codeItems = params.codes
+    .map(
+      (c) =>
+        `<td style="padding:8px 12px;background:#f7efe4;border:1px solid #e4d8c8;border-radius:6px;font-family:'Courier New',monospace;font-size:15px;font-weight:700;letter-spacing:0.1em;color:#241a18;text-align:center;">${escapeHtml(c)}</td>`
+    );
+
+  const rows: string[] = [];
+  for (let i = 0; i < codeItems.length; i += 2) {
+    rows.push(
+      `<tr>${codeItems[i]}${codeItems[i + 1] ? `<td style="width:12px;"></td>${codeItems[i + 1]}` : ''}</tr>`
+    );
+  }
+
+  return `<!doctype html>
+<html lang="de">
+  <head><meta charset="utf-8" /></head>
+  <body style="margin:0;padding:32px 16px;background-color:#faf6f0;font-family:Georgia,'Times New Roman',serif;color:#241a18;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="padding:30px 32px;text-align:center;">
+          <div style="font-size:12px;letter-spacing:0.16em;color:#8c6a4a;text-transform:uppercase;font-family:Arial,sans-serif;">
+            Liebespost · 2FA-Wiederherstellungscodes
+          </div>
+          <h2 style="margin:14px 0 8px;font-size:24px;font-weight:500;color:#241a18;">
+            Deine Notfall-Codes für @${username}
+          </h2>
+          <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#5a4943;font-family:Arial,sans-serif;">
+            Hallo ${name}, bewahre diese 8 Einmal-Wiederherstellungscodes sicher auf. Falls du keinen Zugriff mehr auf deine Authenticator-App hast, kannst du jeden Code genau einmal bei der 2FA-Anmeldung verwenden.
+          </p>
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="6" style="margin:0 auto 22px;">
+            ${rows.join('')}
+          </table>
+          <a href="${mailboxUrl}" style="display:inline-block;padding:12px 24px;background-color:#7a1f30;color:#fffaf4;text-decoration:none;border-radius:8px;font-family:Arial,sans-serif;font-size:13px;font-weight:600;">
+            Zu Liebespost
+          </a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 28px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:11px;color:#8e7a70;">
+          ${gmailNotice}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 export async function sendMail(params: {
   to: string;
   subject: string;

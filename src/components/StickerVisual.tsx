@@ -1046,6 +1046,380 @@ export function StickerVisual({ stickerId, compact = false }: StickerVisualProps
         </g>
       )}
 
+      {/* ===== ANIME STICKERS ===== */}
+      {sticker.id === 'an-chibi-herz' && (
+        <g>
+          {/* Cute Chibi Face with Sparkle Eyes & Floating Hearts */}
+          <path d="M18 32 C17 17 24 12 32 12 C40 12 47 17 46 32 C48 40 44 48 39 49 L25 49 C20 48 16 40 18 32 Z" fill="#3B244F" stroke="#241333" strokeWidth="1.5" />
+          <circle cx="32" cy="34" r="14" fill="#FFE6DC" stroke="#8C4E62" strokeWidth="1.4" />
+          <path d="M18 28 C23 22 30 22 32 27 C36 22 42 23 46 29 C44 19 38 15 32 15 C25 15 20 20 18 28 Z" fill="#FF79B0" stroke="#9C2D63" strokeWidth="1.2" />
+          {/* Anime Sparkle Eyes */}
+          <ellipse cx="26.5" cy="35" rx="3" ry="3.8" fill="#2A1B3D" />
+          <ellipse cx="37.5" cy="35" rx="3" ry="3.8" fill="#2A1B3D" />
+          <circle cx="25.6" cy="33.5" r="1.2" fill="#FFF" />
+          <circle cx="36.6" cy="33.5" r="1.2" fill="#FFF" />
+          <circle cx="27.5" cy="36.8" r="0.7" fill="#FFB3D9" />
+          <circle cx="38.5" cy="36.8" r="0.7" fill="#FFB3D9" />
+          {/* Blush & Happy Smile */}
+          <ellipse cx="22.5" cy="39.5" rx="2.6" ry="1.4" fill="#FF8AB5" opacity="0.75" />
+          <ellipse cx="41.5" cy="39.5" rx="2.6" ry="1.4" fill="#FF8AB5" opacity="0.75" />
+          <path d="M29.5 40.5 Q32 43 34.5 40.5" fill="none" stroke="#8C3B56" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Cute Pink Heart */}
+          <path d="M51 22 C48.2 19.8 47 18.2 47 16.5 C47 15.2 48 14.2 49.3 14.2 C50.1 14.2 50.7 14.7 51 15.4 C51.3 14.7 51.9 14.2 52.7 14.2 C54 14.2 55 15.2 55 16.5 C55 18.2 53.8 19.8 51 22 Z" fill="#FF4D88" />
+        </g>
+      )}
+
+      {sticker.id === 'an-torii' && (
+        <g>
+          {/* Japanese Torii Gate with Sakura Petals */}
+          <path d="M10 18 Q32 23 54 18 L52 23 Q32 27 12 23 Z" fill="#D9362E" stroke="#6E1612" strokeWidth="1.5" />
+          <rect x="14" y="27" width="36" height="4.5" rx="1" fill="#E3443B" stroke="#6E1612" strokeWidth="1.3" />
+          <rect x="19" y="23" width="5" height="31" fill="#D9362E" stroke="#6E1612" strokeWidth="1.4" />
+          <rect x="40" y="23" width="5" height="31" fill="#D9362E" stroke="#6E1612" strokeWidth="1.4" />
+          <rect x="29.5" y="23" width="5" height="6" fill="#2A1D1B" />
+          <rect x="16" y="51" width="11" height="4" rx="1" fill="#2A1D1B" />
+          <rect x="37" y="51" width="11" height="4" rx="1" fill="#2A1D1B" />
+          <circle cx="15" cy="13" r="2.2" fill="#FFB3D1" />
+          <circle cx="50" cy="14" r="2.5" fill="#FFB3D1" />
+          <circle cx="48" cy="36" r="1.8" fill="#FFB3D1" />
+        </g>
+      )}
+
+      {sticker.id === 'an-ramen' && (
+        <g>
+          {/* Cozy Kawaii Ramen Bowl */}
+          <path d="M22 14 Q20 18 22 22 M32 11 Q30 15 32 19 M42 14 Q40 18 42 22" fill="none" stroke="#D9A8B8" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Chopsticks */}
+          <line x1="36" y1="22" x2="54" y2="12" stroke="#9C5D32" strokeWidth="2.4" strokeLinecap="round" />
+          <line x1="38" y1="25" x2="55" y2="18" stroke="#9C5D32" strokeWidth="2.2" strokeLinecap="round" />
+          {/* Noodles & Egg & Narutomaki */}
+          <ellipse cx="32" cy="31" rx="19" ry="7" fill="#F5C358" stroke="#8C561B" strokeWidth="1.4" />
+          <ellipse cx="24" cy="30" rx="5" ry="3.5" fill="#FFF" stroke="#D9A026" strokeWidth="1" />
+          <circle cx="24" cy="30" r="2" fill="#F59B23" />
+          <circle cx="38" cy="29.5" r="4" fill="#FFF" stroke="#E86A92" strokeWidth="1.2" />
+          <path d="M36 29.5 C36 28 38.5 27.5 39.5 29 C40 30.5 38 31.5 37 30.5" fill="none" stroke="#E86A92" strokeWidth="1.2" />
+          {/* Red Bowl */}
+          <path d="M12 31 C12 46 20 53 32 53 C44 53 52 46 52 31 Z" fill="#D93848" stroke="#6E141E" strokeWidth="1.6" />
+          <rect x="24" y="52" width="16" height="4" rx="1.5" fill="#A62130" stroke="#6E141E" strokeWidth="1.3" />
+          <path d="M18 39 L46 39" stroke="#FFD670" strokeWidth="1.8" strokeDasharray="3 2.5" />
+        </g>
+      )}
+
+      {sticker.id === 'an-katze' && (
+        <g>
+          {/* Maneki-Neko Lucky Cat with Heart Bell */}
+          <path d="M19 24 L17 13 L26 19 Z M45 24 L47 13 L38 19 Z" fill="#FFF8F0" stroke="#6E4742" strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M19.5 21.5 L18.7 16 L23.5 19.5 Z M44.5 21.5 L45.3 16 L40.5 19.5 Z" fill="#FF9EB8" />
+          <ellipse cx="32" cy="39" rx="15" ry="15" fill="#FFF8F0" stroke="#6E4742" strokeWidth="1.6" />
+          <circle cx="32" cy="26" r="12" fill="#FFF8F0" stroke="#6E4742" strokeWidth="1.6" />
+          {/* Raised Lucky Paw */}
+          <path d="M44 33 C49 28 51 22 47 19 C44 17 41 21 41 26" fill="#FFF8F0" stroke="#6E4742" strokeWidth="1.5" />
+          {/* Cute Happy Eyes */}
+          <path d="M25 25 Q27 22.5 29 25 M35 25 Q37 22.5 39 25" fill="none" stroke="#3D2624" strokeWidth="1.6" strokeLinecap="round" />
+          <path d="M29.5 29 Q32 31.5 34.5 29" fill="none" stroke="#D9536F" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Red Collar & Gold Coin */}
+          <path d="M21 35 Q32 39 43 35" fill="none" stroke="#D93644" strokeWidth="3.2" strokeLinecap="round" />
+          <ellipse cx="32" cy="44" rx="6" ry="7.5" fill="#F2C14E" stroke="#9C6E14" strokeWidth="1.3" />
+          <circle cx="32" cy="38" r="2.6" fill="#FFD966" stroke="#9C6E14" strokeWidth="1" />
+        </g>
+      )}
+
+      {/* ===== AUTOS / FORD MUSTANG STICKERS ===== */}
+      {sticker.id === 'mu-mustang' && (
+        <g>
+          {/* Classic 1967 Ford Mustang Fastback Side Profile */}
+          <path
+            d="M8 42 L10 34 L22 31 L30 23 L45 23 L54 31 L57 35 L56 42 Z"
+            fill="#C41E3A"
+            stroke="#3A0B14"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Racing White Stripe */}
+          <path d="M10 38 L56 38" stroke="#FFFFFF" strokeWidth="2.2" />
+          {/* Windows */}
+          <path d="M25 31 L31 25 L43 25 L49 31 Z" fill="#D8ECFA" stroke="#3A0B14" strokeWidth="1.3" />
+          <line x1="36" y1="25" x2="36" y2="31" stroke="#3A0B14" strokeWidth="1.3" />
+          {/* Chrome Bumpers & Headlight */}
+          <rect x="6.5" y="38.5" width="4" height="3" rx="1" fill="#E6E9EE" stroke="#3A0B14" strokeWidth="1" />
+          <rect x="54" y="38.5" width="4" height="3" rx="1" fill="#E6E9EE" stroke="#3A0B14" strokeWidth="1" />
+          <circle cx="54.5" cy="35" r="1.8" fill="#FFF2A6" />
+          {/* Wheels */}
+          <circle cx="19" cy="43" r="6" fill="#232529" stroke="#111" strokeWidth="1.4" />
+          <circle cx="19" cy="43" r="2.8" fill="#D8DCE3" />
+          <circle cx="46" cy="43" r="6" fill="#232529" stroke="#111" strokeWidth="1.4" />
+          <circle cx="46" cy="43" r="2.8" fill="#D8DCE3" />
+        </g>
+      )}
+
+      {sticker.id === 'mu-pony' && (
+        <g>
+          {/* Iconic Tri-Bar Pony Emblem */}
+          <rect x="17" y="11" width="8.5" height="42" rx="1.5" fill="#C41E3A" stroke="#222" strokeWidth="1.1" />
+          <rect x="27.5" y="11" width="8.5" height="42" rx="1.5" fill="#F8F8FA" stroke="#222" strokeWidth="1.1" />
+          <rect x="38" y="11" width="8.5" height="42" rx="1.5" fill="#1C3F82" stroke="#222" strokeWidth="1.1" />
+          <path
+            d="M11 36 C16 29 24 27 32 27 C40 27 47 23 52 19 C54 22 52 27 48 30 C50 34 53 38 54 42 L49 42 L44 35 C37 37 29 37 24 35 L17 42 L13 40 L19 33 L10 38 Z"
+            fill="#1A1B1E"
+            stroke="#FFFFFF"
+            strokeWidth="1.3"
+            strokeLinejoin="round"
+          />
+        </g>
+      )}
+
+      {sticker.id === 'mu-tacho' && (
+        <g>
+          {/* Classic Chrome Speedometer / Tacho */}
+          <circle cx="32" cy="32" r="22" fill="#181A1F" stroke="#CFD4DC" strokeWidth="3.2" />
+          <circle cx="32" cy="32" r="18" fill="none" stroke="#4F5560" strokeWidth="1" />
+          <path d="M17 40 A17 17 0 1 1 47 40" fill="none" stroke="#E8ECF2" strokeWidth="2" strokeDasharray="2.5 3.5" />
+          <path d="M44 21 A17 17 0 0 1 47 40" fill="none" stroke="#E02B3D" strokeWidth="3" />
+          {/* Needle at Redline */}
+          <line x1="32" y1="32" x2="45" y2="23" stroke="#FF4252" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="3.5" fill="#CFD4DC" stroke="#181A1F" strokeWidth="1" />
+          <text x="32" y="47" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#CFD4DC" fontFamily="sans-serif">
+            KM/H
+          </text>
+        </g>
+      )}
+
+      {sticker.id === 'mu-v8' && (
+        <g>
+          {/* Chrome & Red V8 Muscle Badge */}
+          <path d="M10 18 L54 18 L50 48 L32 54 L14 48 Z" fill="#1D222B" stroke="#D5DAE2" strokeWidth="2.4" strokeLinejoin="round" />
+          <path d="M14 22 L50 22 L47 45 L32 50 L17 45 Z" fill="#C41E3A" />
+          <text x="32" y="42" textAnchor="middle" fontSize="20" fontWeight="900" fill="#FFFFFF" fontFamily="sans-serif">
+            V8
+          </text>
+        </g>
+      )}
+
+      {/* ===== MOTORRAD STICKERS ===== */}
+      {sticker.id === 'mo-chopper' && (
+        <g>
+          {/* Classic Cruiser / Chopper Motorcycle */}
+          <circle cx="15" cy="43" r="8" fill="#1C1C1E" stroke="#D2D6DC" strokeWidth="1.6" />
+          <circle cx="15" cy="43" r="3.5" fill="#B6BDC7" />
+          <circle cx="49" cy="43" r="8" fill="#1C1C1E" stroke="#D2D6DC" strokeWidth="1.6" />
+          <circle cx="49" cy="43" r="3.5" fill="#B6BDC7" />
+          {/* Exhaust & Engine Block */}
+          <path d="M16 42 L35 42" stroke="#D9DEE6" strokeWidth="2.8" strokeLinecap="round" />
+          <rect x="26" y="33" width="11" height="9" rx="1.5" fill="#7D848F" stroke="#1C1C1E" strokeWidth="1.3" />
+          {/* Frame, Teardrop Tank & Ape Hanger Fork */}
+          <path d="M15 43 L25 32 L38 30 L49 43" fill="none" stroke="#1C1C1E" strokeWidth="2.6" strokeLinejoin="round" />
+          <path d="M27 29 C31 24 39 24 41 29 L38 33 L27 33 Z" fill="#FF6B1A" stroke="#1C1C1E" strokeWidth="1.4" />
+          <path d="M17 31 L27 32" stroke="#2D231E" strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M49 43 L38 22 L34 18" fill="none" stroke="#D2D6DC" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="45" cy="26" r="2.6" fill="#FFE680" stroke="#1C1C1E" strokeWidth="1.1" />
+        </g>
+      )}
+
+      {sticker.id === 'mo-helm' && (
+        <g>
+          {/* Vintage Biker Helmet with Orange Racing Stripe */}
+          <path d="M13 38 C13 21 22 14 33 14 C44 14 52 22 52 36 C52 43 48 48 42 49 L35 45 L17 45 C14 43 13 41 13 38 Z" fill="#232220" stroke="#111" strokeWidth="1.6" />
+          <path d="M27 14.5 C31 14 35 14 39 15 L36 30 L28 30 Z" fill="#FF6B1A" />
+          {/* Smoked Visor */}
+          <path d="M31 28 L51 28 C52 34 50 40 44 41 L32 39 Z" fill="#46586B" stroke="#D2D7DE" strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M36 31 L46 31" stroke="#A7C4E0" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'mo-fluegelrad' && (
+        <g>
+          {/* Winged Biker Wheel */}
+          <path d="M6 26 L22 28 L10 33 L22 34 L14 39 L26 39" fill="none" stroke="#FF6B1A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M58 26 L42 28 L54 33 L42 34 L50 39 L38 39" fill="none" stroke="#FF6B1A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="32" cy="33" r="13" fill="#1D1A18" stroke="#D6DCE4" strokeWidth="2.6" />
+          <circle cx="32" cy="33" r="6" fill="none" stroke="#FF6B1A" strokeWidth="2" />
+          <circle cx="32" cy="33" r="2.2" fill="#D6DCE4" />
+        </g>
+      )}
+
+      {sticker.id === 'mo-route66' && (
+        <g>
+          {/* Classic Route 66 Highway Shield */}
+          <path d="M16 12 L48 12 L52 20 C52 36 45 47 32 54 C19 47 12 36 12 20 Z" fill="#FAF6EE" stroke="#1E1C1A" strokeWidth="2.4" strokeLinejoin="round" />
+          <line x1="13.5" y1="22" x2="50.5" y2="22" stroke="#1E1C1A" strokeWidth="1.8" />
+          <text x="32" y="19.5" textAnchor="middle" fontSize="6.5" fontWeight="800" fill="#1E1C1A" fontFamily="sans-serif">
+            ROUTE
+          </text>
+          <text x="32" y="42" textAnchor="middle" fontSize="18" fontWeight="900" fill="#1E1C1A" fontFamily="sans-serif">
+            66
+          </text>
+        </g>
+      )}
+
+      {/* ===== HERR DER RINGE STICKERS ===== */}
+      {sticker.id === 'hr-ring' && (
+        <g>
+          {/* The One Ring glowing in Gold */}
+          <circle cx="32" cy="32" r="19" fill="none" stroke="#D4AF37" strokeWidth="7.5" />
+          <circle cx="32" cy="32" r="22.5" fill="none" stroke="#7A5A12" strokeWidth="1.3" />
+          <circle cx="32" cy="32" r="15.5" fill="none" stroke="#7A5A12" strokeWidth="1.3" />
+          <path d="M16 26 Q32 20 48 26 M16 38 Q32 44 48 38" fill="none" stroke="#FFF2B3" strokeWidth="1.6" strokeDasharray="3 2" />
+          <path d="M48 14 L50 10 L52 14 L56 16 L52 18 L50 22 L48 18 L44 16 Z" fill="#FFE066" />
+        </g>
+      )}
+
+      {sticker.id === 'hr-baum' && (
+        <g>
+          {/* White Tree of Gondor with Seven Stars */}
+          <circle cx="32" cy="32" r="23" fill="#1B2420" stroke="#D4AF37" strokeWidth="2" />
+          <path d="M32 48 L32 27 M32 39 L23 32 M32 39 L41 32 M32 33 L25 24 M32 33 L39 24 M26 48 Q32 45 38 48" fill="none" stroke="#F4F1E8" strokeWidth="2.1" strokeLinecap="round" />
+          <circle cx="32" cy="17" r="1.4" fill="#F4F1E8" />
+          <circle cx="24" cy="19" r="1.2" fill="#F4F1E8" />
+          <circle cx="40" cy="19" r="1.2" fill="#F4F1E8" />
+          <circle cx="19" cy="24" r="1.1" fill="#F4F1E8" />
+          <circle cx="45" cy="24" r="1.1" fill="#F4F1E8" />
+        </g>
+      )}
+
+      {sticker.id === 'hr-auenland' && (
+        <g>
+          {/* Round Green Hobbit Door */}
+          <path d="M10 46 C12 24 20 14 32 14 C44 14 52 24 54 46 Z" fill="#6F9A49" stroke="#3B5424" strokeWidth="1.6" />
+          <circle cx="32" cy="36" r="13" fill="#2E6B3E" stroke="#6E4623" strokeWidth="3.2" />
+          <line x1="27" y1="24" x2="27" y2="48" stroke="#1E4A29" strokeWidth="1.2" />
+          <line x1="37" y1="24" x2="37" y2="48" stroke="#1E4A29" strokeWidth="1.2" />
+          {/* Golden Center Doorknob */}
+          <circle cx="32" cy="36" r="2.6" fill="#E6BE53" stroke="#7A5A12" strokeWidth="1" />
+          <rect x="10" y="46" width="44" height="5" rx="2" fill="#8C6239" />
+        </g>
+      )}
+
+      {sticker.id === 'hr-blatt' && (
+        <g>
+          {/* Leaf of Lórien Brooch */}
+          <path d="M32 10 C45 18 49 34 40 47 C36 51 32 54 32 54 C32 54 28 51 24 47 C15 34 19 18 32 10 Z" fill="#3D7A52" stroke="#C7D1CE" strokeWidth="2.2" strokeLinejoin="round" />
+          <path d="M32 14 L32 52 M32 26 L23 32 M32 34 L41 39 M32 22 L39 27" fill="none" stroke="#C7D1CE" strokeWidth="1.6" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* ===== AVATAR – HERR DER ELEMENTE STICKERS ===== */}
+      {sticker.id === 'av-elemente' && (
+        <g>
+          {/* Four Nations Circle */}
+          <circle cx="32" cy="32" r="23" fill="#F8F0DF" stroke="#6A5339" strokeWidth="2" />
+          <path d="M16 25 Q22 20 28 25 M18 29 Q22 25 26 29" fill="none" stroke="#2884B8" strokeWidth="2.2" strokeLinecap="round" />
+          <rect x="37" y="18" width="10" height="10" rx="1.8" fill="none" stroke="#3F7D44" strokeWidth="2.2" />
+          <circle cx="42" cy="23" r="1.8" fill="#3F7D44" />
+          <path d="M22 47 C17 42 19 36 23 34 C24 37 27 39 26 44 C25 46 24 47 22 47 Z" fill="#C93B2B" />
+          <path d="M36 42 C39 36 46 37 46 41 C46 44 43 46 40 44" fill="none" stroke="#D19A2A" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      )}
+
+      {sticker.id === 'av-bison' && (
+        <g>
+          {/* Cute Chibi Flying Sky Bison */}
+          <ellipse cx="32" cy="36" rx="18" ry="13" fill="#F4EDE1" stroke="#6B5846" strokeWidth="1.6" />
+          {/* Brown Saddle & Arrow */}
+          <path d="M22 28 L32 24 L42 28 L38 31 L26 31 Z" fill="#8C6B4F" />
+          <path d="M28 23 L32 18 L36 23 L34 23 L34 29 L30 29 L30 23 Z" fill="#8C6B4F" />
+          {/* Curved Horns */}
+          <path d="M18 26 C14 21 15 16 19 16" fill="none" stroke="#4D423A" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M46 26 C50 21 49 16 45 16" fill="none" stroke="#4D423A" strokeWidth="2.4" strokeLinecap="round" />
+          {/* Cute Face */}
+          <circle cx="25" cy="35" r="2" fill="#2A231E" />
+          <circle cx="39" cy="35" r="2" fill="#2A231E" />
+          <ellipse cx="32" cy="39" rx="5.5" ry="3.2" fill="#D9C5B2" />
+          <path d="M29 39 Q32 41.5 35 39" fill="none" stroke="#4D3D32" strokeWidth="1.3" strokeLinecap="round" />
+          {/* Little Feet */}
+          <ellipse cx="20" cy="48" rx="3.5" ry="2.5" fill="#6B5846" />
+          <ellipse cx="32" cy="49" rx="3.5" ry="2.5" fill="#6B5846" />
+          <ellipse cx="44" cy="48" rx="3.5" ry="2.5" fill="#6B5846" />
+        </g>
+      )}
+
+      {sticker.id === 'av-lotus' && (
+        <g>
+          {/* White Lotus Tile */}
+          <circle cx="32" cy="32" r="21" fill="#F2E4C8" stroke="#7A5A3A" strokeWidth="2.2" />
+          <circle cx="32" cy="32" r="16" fill="none" stroke="#9C7A52" strokeWidth="1.2" />
+          <g fill="#FFFFFF" stroke="#8C6B47" strokeWidth="1.2">
+            {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+              <ellipse key={deg} cx="32" cy="22" rx="3.5" ry="7.5" transform={`rotate(${deg} 32 32)`} />
+            ))}
+          </g>
+          <circle cx="32" cy="32" r="4.5" fill="#E3B954" stroke="#8C6B47" strokeWidth="1.2" />
+        </g>
+      )}
+
+      {sticker.id === 'av-pfeil' && (
+        <g>
+          {/* Glowing Blue Airbender Avatar Arrow */}
+          <circle cx="32" cy="32" r="22" fill="#E8F6FC" stroke="#2884B8" strokeWidth="2" />
+          <path d="M26 14 L38 14 L38 32 L45 32 L32 49 L19 32 L26 32 Z" fill="#2BA4E6" stroke="#14567A" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M32 18 L32 41" stroke="#C2ECFF" strokeWidth="2.2" strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* ===== DISNEY STICKERS ===== */}
+      {sticker.id === 'ds-schloss' && (
+        <g>
+          {/* Fairytale Castle with Golden Shooting Star */}
+          <path d="M10 26 Q32 6 54 22" fill="none" stroke="#F0B93A" strokeWidth="2" strokeDasharray="3 2" />
+          <path d="M52 20 L53.5 16 L55 20 L59 21.5 L55 23 L53.5 27 L52 23 L48 21.5 Z" fill="#F0B93A" />
+          <rect x="17" y="34" width="30" height="19" fill="#5A82D6" stroke="#23376B" strokeWidth="1.5" />
+          <rect x="27" y="23" width="10" height="30" fill="#78A0EB" stroke="#23376B" strokeWidth="1.5" />
+          <polygon points="32,11 26,23 38,23" fill="#2D4A94" stroke="#23376B" strokeWidth="1.4" />
+          <polygon points="21,25 16,34 26,34" fill="#2D4A94" stroke="#23376B" strokeWidth="1.3" />
+          <polygon points="43,25 38,34 48,34" fill="#2D4A94" stroke="#23376B" strokeWidth="1.3" />
+          <path d="M28 53 L28 43 C28 40 36 40 36 43 L36 53 Z" fill="#FFF2B8" />
+        </g>
+      )}
+
+      {sticker.id === 'ds-rose' && (
+        <g>
+          {/* Enchanted Rose under Glass Dome */}
+          <ellipse cx="32" cy="51" rx="16" ry="4" fill="#5C3A21" stroke="#362010" strokeWidth="1.4" />
+          <path d="M18 49 L18 28 C18 16 24 11 32 11 C40 11 46 16 46 28 L46 49 Z" fill="#E6F4FF" fillOpacity="0.45" stroke="#8EB7DB" strokeWidth="1.6" />
+          {/* Stem & Leaves */}
+          <path d="M32 27 L32 48" stroke="#2F7A42" strokeWidth="2.2" strokeLinecap="round" />
+          <ellipse cx="27" cy="39" rx="4" ry="2" fill="#3D9452" transform="rotate(-25 27 39)" />
+          <ellipse cx="37" cy="37" rx="4" ry="2" fill="#3D9452" transform="rotate(25 37 37)" />
+          {/* Glowing Red Rose */}
+          <circle cx="32" cy="24" r="6.5" fill="#D92344" stroke="#7A0E22" strokeWidth="1.3" />
+          <path d="M29 24 C29 21.5 34.5 21 35 24 C35.2 26.5 31 27 30 25" fill="none" stroke="#FF99AC" strokeWidth="1.3" strokeLinecap="round" />
+          {/* Fallen Petals */}
+          <ellipse cx="25" cy="48" rx="2.6" ry="1.3" fill="#D92344" />
+          <ellipse cx="39" cy="48.5" rx="2.3" ry="1.2" fill="#D92344" />
+        </g>
+      )}
+
+      {sticker.id === 'ds-krone' && (
+        <g>
+          {/* Golden Fairytale Tiara / Crown */}
+          <path d="M12 43 L10 22 L22 31 L32 16 L42 31 L54 22 L52 43 Z" fill="#F2C14E" stroke="#8F6310" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="12" y="42" width="40" height="6" rx="2" fill="#E0A82E" stroke="#8F6310" strokeWidth="1.5" />
+          <circle cx="32" cy="16" r="2.6" fill="#FF4D88" stroke="#8F6310" strokeWidth="1" />
+          <circle cx="10" cy="22" r="2.2" fill="#63B8FF" stroke="#8F6310" strokeWidth="1" />
+          <circle cx="54" cy="22" r="2.2" fill="#63B8FF" stroke="#8F6310" strokeWidth="1" />
+          <circle cx="32" cy="36" r="2.8" fill="#FF4D88" />
+          <circle cx="21" cy="38" r="2" fill="#63B8FF" />
+          <circle cx="43" cy="38" r="2" fill="#63B8FF" />
+        </g>
+      )}
+
+      {sticker.id === 'ds-schuh' && (
+        <g>
+          {/* Sparkling Glass Slipper */}
+          <path
+            d="M14 25 C18 28 24 38 35 42 C43 44 50 42 53 45 C54 47 50 49 41 49 C31 49 26 42 19 36 L19 49 L14 49 L14 25 Z"
+            fill="#CFEAFF"
+            stroke="#3B79B8"
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          {/* Heart Jewel on Toe */}
+          <path d="M45 43 C43.5 41.5 42.8 40.7 42.8 39.8 C42.8 39.1 43.4 38.6 44.1 38.6 C44.5 38.6 44.8 38.9 45 39.3 C45.2 38.9 45.5 38.6 45.9 38.6 C46.6 38.6 47.2 39.1 47.2 39.8 C47.2 40.7 46.5 41.5 45 43 Z" fill="#5A9EE6" />
+          {/* Sparkles */}
+          <path d="M35 22 L36.5 18 L38 22 L42 23.5 L38 25 L36.5 29 L35 25 L31 23.5 Z" fill="#F2C14E" />
+          <circle cx="48" cy="29" r="1.8" fill="#8CCBFF" />
+        </g>
+      )}
+
       {sticker.id === 'feder' && (
         <g fill="none" stroke={sticker.color} strokeWidth="2.1" strokeLinecap="round">
           <path d="M16 52 C22 36 34 22 50 12 C48 26 39 40 22 47" fill={sticker.color} fillOpacity="0.16" />

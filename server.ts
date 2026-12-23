@@ -7,9 +7,12 @@ import { createServer as createViteServer } from 'vite';
 import {
   DEFAULT_DESIGN,
   UPLOADS_DIR,
+  consumeUserRecoveryCode,
+  countRemainingRecoveryCodes,
   countUsers,
   createNotification,
   createSession,
+  createSqliteBackupSnapshot,
   createUser,
   dbAll,
   dbExec,
@@ -18,6 +21,7 @@ import {
   deleteSetting,
   enableUserTotp,
   findUserByUsernameOrEmail,
+  generateRecoveryCodesPlaintext,
   getDatabaseStatus,
   getPhotosByIds,
   getRawLetterById,
@@ -37,20 +41,25 @@ import {
   mapPhotoRow,
   mapUserRow,
   parseDesign,
+  probeMariaDbHealth,
   pruneExpiredSessions,
   recordUserTotpStep,
+  replaceUserRecoveryCodes,
+  resolveBackupDownloadPath,
+  runScheduledBackupIfDue,
+  saveBackupScheduleConfig,
   setSetting,
-  syncMariaDbToSqliteBackup,
   updateUserProfile,
   verifySecret,
   type RawPhotoRow,
   type RawUserRow,
 } from './server/db.ts';
-import { generateLovePoem } from './server/gemini.ts';
+import { checkLetterSpelling, generateLovePoem } from './server/gemini.ts';
 import {
   buildLetterEmailHtml,
   buildOpenNotificationEmailHtml,
   buildPartnerReplyEmailHtml,
+  buildRecoveryCodesEmailHtml,
   getGmailSenderNotice,
   getSmtpConfig,
   sendMail,
@@ -63,10 +72,13 @@ import {
   verifyTotpCode,
 } from './server/totp.ts';
 import type {
+  BackupScheduleMode,
+  FontStyleId,
   LetterDesign,
   LetterStatus,
   PublicEnvelopePreview,
   PublicOpenedLetter,
+  RecoveryCodesBundle,
   ThemeId,
   TwoFactorSetupPayload,
 } from './src/types.ts';
@@ -280,6 +292,26 @@ function sanitizeDesign(input: unknown): LetterDesign {
         .filter((id): id is string => typeof id === 'string' && id.length <= 80)
     : [];
 
+  const validFonts: FontStyleId[] = [
+    'serif',
+    'italic',
+    'sans',
+    'lovecraft',
+    'disney',
+    'comic',
+    'harley',
+    'hdr',
+    'anime',
+  ];
+  const fontStyle: FontStyleId = validFonts.includes(raw.fontStyle as FontStyleId)
+    ? (raw.fontStyle as FontStyleId)
+    : 'serif';
+
+  const closingText =
+    typeof raw.closingText === 'string'
+      ? raw.closingText.trim().slice(0, 120)
+      : DEFAULT_DESIGN.closingText;
+
   return {
     themeId,
     paperId: sanitizeString(raw.paperId, 60) || DEFAULT_DESIGN.paperId,
@@ -290,15 +322,60 @@ function sanitizeDesign(input: unknown): LetterDesign {
     sealColorId: sanitizeString(raw.sealColorId, 40) || DEFAULT_DESIGN.sealColorId,
     sealMotifId: sanitizeString(raw.sealMotifId, 40) || DEFAULT_DESIGN.sealMotifId,
     sealInitials: sanitizeString(raw.sealInitials, 6) || DEFAULT_DESIGN.sealInitials,
-    fontStyle:
-      raw.fontStyle === 'italic' ||
-      raw.fontStyle === 'sans' ||
-      raw.fontStyle === 'lovecraft'
-        ? raw.fontStyle
-        : 'serif',
+    fontStyle,
+    closingText,
     stickers,
     envelopeStickers,
     photoIds,
+  };
+}
+
+async function issueAndEmailRecoveryCodes(
+  user: RawUserRow,
+  mailboxUrl: string
+): Promise<RecoveryCodesBundle> {
+  const codes = generateRecoveryCodesPlaintext(8);
+  await replaceUserRecoveryCodes(user.id, codes);
+
+  let emailed = false;
+  let emailError: string | null = null;
+  const emailTarget = user.email?.trim() || '';
+
+  if (emailTarget) {
+    const html = buildRecoveryCodesEmailHtml({
+      displayName: user.display_name,
+      username: user.username,
+      codes,
+      mailboxUrl,
+    });
+    const text = [
+      `Hallo ${user.display_name || user.username},`,
+      '',
+      `hier sind deine 8 persönlichen 2FA-Wiederherstellungscodes für Liebespost (@${user.username}).`,
+      'Jeder Code kann genau einmal bei der Anmeldung verwendet werden, falls deine Authenticator-App nicht verfügbar ist:',
+      '',
+      ...codes,
+      '',
+      `Anmeldung: ${mailboxUrl}`,
+    ].join('\n');
+
+    const mailRes = await sendMail({
+      to: emailTarget,
+      subject: `Liebespost — Deine 2FA-Wiederherstellungscodes (@${user.username})`,
+      html,
+      text,
+    });
+    emailed = mailRes.ok;
+    if (!mailRes.ok) {
+      emailError = mailRes.error || 'E-Mail konnte nicht versendet werden.';
+    }
+  }
+
+  return {
+    codes,
+    emailed,
+    emailTarget,
+    emailError,
   };
 }
 
@@ -553,8 +630,9 @@ app.post('/api/auth/2fa/setup-confirm', async (req, res) => {
     pending2fa.delete(setupToken);
 
     const refreshed = (await getUserById(user.id))!;
+    const recoveryCodes = await issueAndEmailRecoveryCodes(refreshed, getBaseUrl(req));
     const token = await createSession(refreshed.id);
-    res.json({ token, user: mapUserRow(refreshed) });
+    res.json({ token, user: mapUserRow(refreshed), recoveryCodes });
   } catch (err) {
     console.error('2FA-Setup-Bestätigung fehlgeschlagen:', err);
     res.status(500).json({ error: '2FA konnte nicht aktiviert werden.' });
@@ -623,7 +701,7 @@ app.post('/api/auth/2fa/verify', async (req, res) => {
     }
 
     const challengeToken = sanitizeString(req.body?.challengeToken, 128);
-    const code = sanitizeString(req.body?.code, 12);
+    const code = sanitizeString(req.body?.code, 32);
 
     const challenge = pending2fa.get(challengeToken);
     if (
@@ -654,24 +732,76 @@ app.post('/api/auth/2fa/verify', async (req, res) => {
       return;
     }
 
-    const check = verifyTotpCode(user.totp_secret, code, user.totp_last_step);
-    if (!check.valid || check.step === null) {
-      res.status(401).json({
-        error: 'Der 6-stellige Authenticator-Code ist ungültig oder wurde bereits verwendet.',
-      });
-      return;
+    const digitsOnly = code.replace(/[\s-]+/g, '');
+    let usedRecoveryCode = false;
+
+    if (/^\d{6}$/.test(digitsOnly)) {
+      const check = verifyTotpCode(user.totp_secret, digitsOnly, user.totp_last_step);
+      if (!check.valid || check.step === null) {
+        res.status(401).json({
+          error: 'Der 6-stellige Authenticator-Code ist ungültig oder wurde bereits verwendet.',
+        });
+        return;
+      }
+      await recordUserTotpStep(user.id, check.step);
+    } else {
+      const consumed = await consumeUserRecoveryCode(user.id, code);
+      if (!consumed) {
+        res.status(401).json({
+          error: 'Der 2FA- oder Wiederherstellungscode ist ungültig oder wurde bereits benutzt.',
+        });
+        return;
+      }
+      usedRecoveryCode = true;
     }
 
-    await recordUserTotpStep(user.id, check.step);
     pending2fa.delete(challengeToken);
 
     const token = await createSession(user.id);
-    res.json({ token, user: mapUserRow(user) });
+    const remainingRecoveryCodes = await countRemainingRecoveryCodes(user.id);
+    res.json({
+      token,
+      user: mapUserRow(user),
+      usedRecoveryCode,
+      remainingRecoveryCodes,
+    });
   } catch (err) {
     console.error('2FA-Verifikation fehlgeschlagen:', err);
     res.status(500).json({ error: '2FA-Prüfung fehlgeschlagen.' });
   }
 });
+
+app.post(
+  '/api/auth/2fa/recovery-codes/regenerate',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (!checkAuthRateLimit(req, 10)) {
+        res.status(429).json({ error: 'Zu viele Versuche. Bitte warte kurz.' });
+        return;
+      }
+      const user = req.user!;
+      const code = sanitizeString(req.body?.code, 16);
+      const check = verifyTotpCode(user.totp_secret, code, user.totp_last_step);
+      if (!check.valid || check.step === null) {
+        res.status(401).json({
+          error:
+            'Bitte bestätige die Neu-Erstellung mit deinem aktuellen 6-stelligen Authenticator-Code.',
+        });
+        return;
+      }
+      await recordUserTotpStep(user.id, check.step);
+      const recoveryCodes = await issueAndEmailRecoveryCodes(user, getBaseUrl(req));
+      const remainingRecoveryCodes = await countRemainingRecoveryCodes(user.id);
+      res.json({ recoveryCodes, remainingRecoveryCodes });
+    } catch (err) {
+      console.error('Wiederherstellungscodes Fehler:', err);
+      res.status(500).json({
+        error: 'Wiederherstellungscodes konnten nicht neu erzeugt werden.',
+      });
+    }
+  }
+);
 
 app.post('/api/auth/logout', async (req, res) => {
   try {
@@ -1162,9 +1292,10 @@ app.post(
 );
 
 async function buildSettingsPayload(user: RawUserRow) {
-  const [smtp, registrationOpen] = await Promise.all([
+  const [smtp, registrationOpen, remainingRecoveryCodes] = await Promise.all([
     getSmtpConfig(),
     isRegistrationOpen(),
+    countRemainingRecoveryCodes(user.id),
   ]);
   const profile = mapUserRow(user);
   const familyMembers =
@@ -1188,6 +1319,7 @@ async function buildSettingsPayload(user: RawUserRow) {
     preferredTheme: profile.preferredTheme,
     registrationOpen,
     gmailNotice: getGmailSenderNotice(),
+    remainingRecoveryCodes,
     database: getDatabaseStatus(),
     smtp: {
       source: smtp.source,
@@ -1299,6 +1431,30 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
       }
     }
 
+    if (req.body?.backupSchedule && typeof req.body.backupSchedule === 'object') {
+      if (user.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann den Backup-Zeitplan ändern.',
+        });
+        return;
+      }
+      const b = req.body.backupSchedule as Record<string, unknown>;
+      const modeVal: BackupScheduleMode | undefined =
+        b.mode === 'daily' ||
+        b.mode === '6h' ||
+        b.mode === '12h' ||
+        b.mode === 'weekly'
+          ? b.mode
+          : undefined;
+      await saveBackupScheduleConfig({
+        enabled: typeof b.enabled === 'boolean' ? b.enabled : undefined,
+        mode: modeVal,
+        time: typeof b.time === 'string' ? b.time : undefined,
+        keepSnapshots:
+          typeof b.keepSnapshots === 'number' ? b.keepSnapshots : undefined,
+      });
+    }
+
     const refreshed = (await getUserById(user.id))!;
     res.json(await buildSettingsPayload(refreshed));
   } catch (err) {
@@ -1369,7 +1525,7 @@ app.post(
         });
         return;
       }
-      const result = await syncMariaDbToSqliteBackup();
+      const result = await createSqliteBackupSnapshot();
       res.json({
         ok: true,
         ...result,
@@ -1377,13 +1533,39 @@ app.post(
       });
     } catch (err) {
       console.error('Backup-Sync Fehler:', err);
-      res.status(500).json({ error: 'Backup-Synchronisation fehlgeschlagen.' });
+      res.status(500).json({ error: 'Backup-Sicherung fehlgeschlagen.' });
+    }
+  }
+);
+
+app.get(
+  '/api/settings/backup-download',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({
+          error: 'Nur der Administrator kann SQLite-Backups herunterladen.',
+        });
+        return;
+      }
+      const fileParam =
+        typeof req.query.file === 'string' ? req.query.file.trim() : undefined;
+      const target = resolveBackupDownloadPath(fileParam);
+      if (!target) {
+        res.status(404).json({ error: 'Backup-Datei nicht gefunden.' });
+        return;
+      }
+      res.download(target.filePath, target.downloadName);
+    } catch (err) {
+      console.error('Backup-Download Fehler:', err);
+      res.status(500).json({ error: 'Backup konnte nicht heruntergeladen werden.' });
     }
   }
 );
 
 // ============================================================================
-// Protected Gemini AI Poem Generator Route
+// Protected Gemini AI Routes (Poem Generator & Spellcheck)
 // ============================================================================
 
 app.post('/api/ai/poem', requireAuth, async (req: AuthedRequest, res) => {
@@ -1405,6 +1587,28 @@ app.post('/api/ai/poem', requireAuth, async (req: AuthedRequest, res) => {
       err instanceof Error
         ? err.message
         : 'Gedicht konnte nicht generiert werden.';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/ai/spellcheck', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const title = sanitizeString(req.body?.title, 200);
+    const body = typeof req.body?.body === 'string' ? req.body.body.slice(0, 20000) : '';
+    const poem = typeof req.body?.poem === 'string' ? req.body.poem.slice(0, 6000) : '';
+
+    if (!title.trim() && !body.trim() && !poem.trim()) {
+      res.status(400).json({ error: 'Bitte schreibe zuerst einen Text zum Prüfen.' });
+      return;
+    }
+
+    const result = await checkLetterSpelling({ title, body, poem });
+    res.json(result);
+  } catch (err) {
+    const message =
+      err instanceof Error
+        ? err.message
+        : 'Rechtschreibprüfung konnte nicht durchgeführt werden.';
     res.status(502).json({ error: message });
   }
 });
@@ -1647,6 +1851,11 @@ async function processScheduledLetters(): Promise<void> {
 setInterval(() => {
   void processScheduledLetters();
 }, 30_000);
+
+setInterval(() => {
+  void probeMariaDbHealth();
+  void runScheduledBackupIfDue();
+}, 60_000);
 
 // ============================================================================
 // Frontend Serving (Vite Dev Middleware or Production Static Bundle)

@@ -1,9 +1,19 @@
-import { ArrowLeft, Check, Copy, Mail, ShieldCheck, UserPlus } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  Download,
+  KeyRound,
+  Mail,
+  ShieldCheck,
+  UserPlus,
+} from 'lucide-react';
 import { useState } from 'react';
 import { HERO_STATIONERY_IMAGE, THEMES } from '../data/catalog.ts';
 import { api, setAuthToken } from '../lib/api.ts';
 import type {
   AuthStatusResponse,
+  RecoveryCodesBundle,
   ThemeId,
   TwoFactorSetupPayload,
   UserProfile,
@@ -16,7 +26,84 @@ interface AuthGateProps {
   onAuthenticated: (user: UserProfile) => void;
 }
 
-type AuthStep = 'credentials' | 'setup2fa' | 'verify2fa';
+type AuthStep = 'credentials' | 'setup2fa' | 'recoveryCodes' | 'verify2fa';
+
+function BuyMeACoffeeIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-5 h-5"
+      fill="none"
+      aria-hidden="true"
+    >
+      <path
+        d="M5.5 8.5h11.2l-1.1 10.1a2 2 0 0 1-2 1.8H8.6a2 2 0 0 1-2-1.8L5.5 8.5Z"
+        fill="#FFFFFF"
+        stroke="#1A1A1A"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M16.4 10.4h1.7a2.1 2.1 0 0 1 0 4.2h-2.1"
+        stroke="#1A1A1A"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <path
+        d="M4.6 8.5h13"
+        stroke="#1A1A1A"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M9.1 5.6c0-.9.8-1.4.8-2.2M12.2 5.6c0-.9.8-1.4.8-2.2"
+        stroke="#1A1A1A"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M11.1 16.2c-1.1-.8-1.7-1.4-1.7-2.2 0-.6.5-1.1 1.1-1.1.4 0 .7.2.9.5.2-.3.5-.5.9-.5.6 0 1.1.5 1.1 1.1 0 .8-.6 1.4-1.7 2.2l-.3.2-.3-.2Z"
+        fill="#E03131"
+      />
+    </svg>
+  );
+}
+
+function GitHubIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-5 h-5"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+    </svg>
+  );
+}
+
+function downloadRecoveryCodesTxt(username: string, codes: string[]) {
+  const lines = [
+    'Liebespost – 2FA-Wiederherstellungscodes',
+    `Konto: @${username}`,
+    `Erstellt am: ${new Date().toLocaleString('de-DE')}`,
+    '',
+    'Jeder Code kann genau EINMAL statt der Authenticator-App verwendet werden.',
+    'Bitte sicher aufbewahren (z. B. Passwortmanager oder ausgedruckt):',
+    '',
+    ...codes.map((c, idx) => `${String(idx + 1).padStart(2, '0')}. ${c}`),
+    '',
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `liebespost-2fa-codes-${username.replace(/[^a-z0-9_-]/gi, '') || 'konto'}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
 export function AuthGate({
   authStatus,
@@ -42,7 +129,17 @@ export function AuthGate({
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [challengeDisplayName, setChallengeDisplayName] = useState('');
   const [totpCode, setTotpCode] = useState('');
+  const [useRecoveryMode, setUseRecoveryMode] = useState(false);
   const [copiedKey, setCopiedKey] = useState(false);
+
+  // Recovery codes after fresh 2FA activation
+  const [pendingSession, setPendingSession] = useState<{
+    token: string;
+    user: UserProfile;
+    bundle: RecoveryCodesBundle;
+  } | null>(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+  const [downloadedRecovery, setDownloadedRecovery] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -51,7 +148,9 @@ export function AuthGate({
     setStep('credentials');
     setSetupPayload(null);
     setChallengeToken(null);
+    setPendingSession(null);
     setTotpCode('');
+    setUseRecoveryMode(false);
     setErrorMsg(null);
   };
 
@@ -95,6 +194,7 @@ export function AuthGate({
           setChallengeToken(res.challengeToken);
           setChallengeDisplayName(res.displayName || res.username || username.trim());
           setTotpCode('');
+          setUseRecoveryMode(false);
           setStep('verify2fa');
         } else {
           setErrorMsg('Unerwartete Antwort vom Server. Bitte erneut versuchen.');
@@ -117,13 +217,28 @@ export function AuthGate({
         setupToken: setupPayload.setupToken,
         code: totpCode.trim(),
       });
-      setAuthToken(res.token);
-      onAuthenticated(res.user);
+      if (res.recoveryCodes && res.recoveryCodes.codes.length > 0) {
+        setPendingSession({
+          token: res.token,
+          user: res.user,
+          bundle: res.recoveryCodes,
+        });
+        setStep('recoveryCodes');
+      } else {
+        setAuthToken(res.token);
+        onAuthenticated(res.user);
+      }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '2FA-Code ungültig.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleFinishRecoveryStep = () => {
+    if (!pendingSession) return;
+    setAuthToken(pendingSession.token);
+    onAuthenticated(pendingSession.user);
   };
 
   const handleVerify2fa = async (e: React.FormEvent) => {
@@ -139,7 +254,13 @@ export function AuthGate({
       setAuthToken(res.token);
       onAuthenticated(res.user);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '2FA-Code ungültig.');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : useRecoveryMode
+            ? 'Wiederherstellungscode ungültig oder bereits verwendet.'
+            : '2FA-Code ungültig.'
+      );
     } finally {
       setLoading(false);
     }
@@ -151,6 +272,26 @@ export function AuthGate({
     setCopiedKey(true);
     setTimeout(() => setCopiedKey(false), 2200);
   };
+
+  const handleCopyRecoveryCodes = () => {
+    if (!pendingSession) return;
+    void navigator.clipboard.writeText(pendingSession.bundle.codes.join('\n'));
+    setCopiedRecovery(true);
+    setTimeout(() => setCopiedRecovery(false), 2200);
+  };
+
+  const handleDownloadRecoveryCodes = () => {
+    if (!pendingSession) return;
+    downloadRecoveryCodesTxt(pendingSession.user.username, pendingSession.bundle.codes);
+    setDownloadedRecovery(true);
+  };
+
+  const dbSummary =
+    authStatus.database.active === 'mariadb'
+      ? 'MariaDB + SQLite-Backup'
+      : authStatus.database.mariadbConfigured
+        ? 'SQLite-Notbetrieb (Auto-Failover aktiv)'
+        : 'SQLite';
 
   return (
     <div
@@ -322,7 +463,7 @@ export function AuthGate({
                         className="block text-xs font-medium mb-1.5"
                         style={{ color: 'var(--ink-muted)' }}
                       >
-                        Deine E-Mail (optional, für Öffnungs-Hinweise)
+                        Deine E-Mail (für 2FA-Notfallcodes &amp; Öffnungs-Hinweise)
                       </label>
                       <input
                         type="email"
@@ -383,21 +524,56 @@ export function AuthGate({
                   <p className="text-xs text-red-600 dark:text-red-400">{errorMsg}</p>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 px-5 rounded-lg text-sm font-medium transition-opacity disabled:opacity-50 cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--accent)',
-                    color: 'var(--accent-contrast)',
-                  }}
-                >
-                  {loading
-                    ? 'Bitte warten …'
-                    : mode === 'register'
-                      ? 'Weiter zur Pflicht-2FA'
-                      : 'Weiter zur 2FA-Prüfung'}
-                </button>
+                {/* Primary CTA + Buy Me a Coffee & GitHub buttons side by side */}
+                <div className="flex items-stretch gap-2">
+                  <button
+                    type="submit"
+                    disabled={loading}
+                    className="flex-1 py-3 px-4 rounded-lg text-sm font-medium transition-opacity disabled:opacity-50 cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--accent)',
+                      color: 'var(--accent-contrast)',
+                    }}
+                  >
+                    {loading
+                      ? 'Bitte warten …'
+                      : mode === 'register'
+                        ? 'Weiter zur Pflicht-2FA'
+                        : 'Weiter zur 2FA-Prüfung'}
+                  </button>
+
+                  <a
+                    href="https://buymeacoffee.com/christianlehner"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Buy Me a Coffee – Projekt unterstützen"
+                    aria-label="Buy Me a Coffee öffnen"
+                    className="w-11 shrink-0 rounded-lg border flex items-center justify-center transition-transform hover:scale-[1.03] active:scale-[0.98]"
+                    style={{
+                      backgroundColor: '#FFDD00',
+                      borderColor: '#E5C400',
+                      color: '#1A1A1A',
+                    }}
+                  >
+                    <BuyMeACoffeeIcon />
+                  </a>
+
+                  <a
+                    href="https://github.com/luzcifer/lieberbrief"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="GitHub-Projekt: luzcifer/lieberbrief"
+                    aria-label="GitHub-Projekt öffnen"
+                    className="w-11 shrink-0 rounded-lg border flex items-center justify-center transition-transform hover:scale-[1.03] active:scale-[0.98]"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    <GitHubIcon />
+                  </a>
+                </div>
               </form>
 
               {/* Private Gmail Sender Notice */}
@@ -524,12 +700,134 @@ export function AuthGate({
                   color: 'var(--accent-contrast)',
                 }}
               >
-                {loading ? 'Wird geprüft …' : '2FA aktivieren & Postkasten öffnen'}
+                {loading ? 'Wird geprüft …' : '2FA aktivieren & Notfallcodes anzeigen'}
               </button>
             </form>
           )}
 
-          {/* STEP 2B: MANDATORY 2FA LOGIN VERIFICATION */}
+          {/* STEP 2A-2: RECOVERY CODES DISPLAY & DOWNLOAD */}
+          {step === 'recoveryCodes' && pendingSession && (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <div
+                  className="w-10 h-10 rounded-full border flex items-center justify-center mb-2"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--surface)',
+                  }}
+                >
+                  <KeyRound className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                </div>
+                <h2 className="font-display text-3xl font-medium leading-tight">
+                  Deine 2FA-Notfallcodes
+                </h2>
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+                  Falls dein Smartphone verloren geht oder gewechselt wird, kannst du dich mit
+                  jedem dieser 8 Codes einmalig anmelden. Sie werden aus Sicherheitsgründen nur
+                  jetzt im Klartext angezeigt.
+                </p>
+              </div>
+
+              {pendingSession.bundle.emailed ? (
+                <div
+                  className="rounded-lg border p-3 flex items-start gap-2 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--accent)',
+                    backgroundColor: 'var(--surface)',
+                  }}
+                >
+                  <Mail className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent)' }} />
+                  <span>
+                    Automatisch per E-Mail an{' '}
+                    <strong>{pendingSession.bundle.emailTarget}</strong> gesendet.
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className="rounded-lg border p-3 text-xs leading-relaxed"
+                  style={{
+                    borderColor: 'var(--border)',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--ink-muted)',
+                  }}
+                >
+                  {pendingSession.bundle.emailError ||
+                    'Kein automatischer E-Mail-Versand (hinterlege deine E-Mail & SMTP in den Einstellungen). Bitte lade die Codes jetzt herunter.'}
+                </div>
+              )}
+
+              <div
+                className="grid grid-cols-2 gap-2 p-3.5 rounded-xl border"
+                style={{
+                  backgroundColor: 'var(--card)',
+                  borderColor: 'var(--border)',
+                }}
+              >
+                {pendingSession.bundle.codes.map((code) => (
+                  <code
+                    key={code}
+                    className="text-center text-xs font-mono font-semibold py-2 px-2 rounded-md border select-all"
+                    style={{
+                      backgroundColor: 'var(--surface)',
+                      borderColor: 'var(--border)',
+                    }}
+                  >
+                    {code}
+                  </code>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadRecoveryCodes}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg border text-xs font-medium cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--surface)',
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadedRecovery ? 'Heruntergeladen' : 'Als .txt laden'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyRecoveryCodes}
+                  className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg border text-xs font-medium cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--surface)',
+                  }}
+                >
+                  {copiedRecovery ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                      Kopiert
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Alle kopieren
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleFinishRecoveryStep}
+                className="w-full py-3 px-5 rounded-lg text-sm font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                Codes gesichert – Postkasten öffnen
+              </button>
+            </div>
+          )}
+
+          {/* STEP 2B: MANDATORY 2FA LOGIN VERIFICATION (TOTP OR RECOVERY CODE) */}
           {step === 'verify2fa' && challengeToken && (
             <form onSubmit={handleVerify2fa} className="space-y-5">
               <div className="space-y-2">
@@ -549,14 +847,19 @@ export function AuthGate({
                     backgroundColor: 'var(--surface)',
                   }}
                 >
-                  <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  {useRecoveryMode ? (
+                    <KeyRound className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  )}
                 </div>
                 <h2 className="font-display text-3xl font-medium leading-tight">
                   Hallo {challengeDisplayName}
                 </h2>
                 <p className="text-sm leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-                  Gib deinen aktuellen 6-stelligen Code aus der Authenticator-App ein, um deinen
-                  Postkasten zu entsperren.
+                  {useRecoveryMode
+                    ? 'Gib einen deiner 8-stelligen Wiederherstellungscodes (z. B. ABCD-EFGH) ein. Jeder Code ist einmalig gültig.'
+                    : 'Gib deinen aktuellen 6-stelligen Code aus der Authenticator-App ein, um deinen Postkasten zu entsperren.'}
                 </p>
               </div>
 
@@ -565,21 +868,38 @@ export function AuthGate({
                   className="block text-xs font-medium mb-1.5"
                   style={{ color: 'var(--ink-muted)' }}
                 >
-                  6-stelliger 2FA-Code
+                  {useRecoveryMode ? 'Wiederherstellungscode' : '6-stelliger 2FA-Code'}
                 </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  required
-                  maxLength={8}
-                  autoFocus
-                  value={totpCode}
-                  onChange={(e) => setTotpCode(e.target.value.replace(/[^0-9\s-]/g, ''))}
-                  placeholder="123 456"
-                  className="w-full px-4 py-3 rounded-lg border text-center text-xl tracking-[0.35em] font-mono bg-transparent"
-                  style={{ borderColor: 'var(--border-strong)' }}
-                />
+                {useRecoveryMode ? (
+                  <input
+                    type="text"
+                    autoComplete="off"
+                    required
+                    maxLength={12}
+                    autoFocus
+                    value={totpCode}
+                    onChange={(e) =>
+                      setTotpCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))
+                    }
+                    placeholder="XXXX-XXXX"
+                    className="w-full px-4 py-3 rounded-lg border text-center text-lg tracking-[0.25em] font-mono bg-transparent"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  />
+                ) : (
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    maxLength={8}
+                    autoFocus
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/[^0-9\s-]/g, ''))}
+                    placeholder="123 456"
+                    className="w-full px-4 py-3 rounded-lg border text-center text-xl tracking-[0.35em] font-mono bg-transparent"
+                    style={{ borderColor: 'var(--border-strong)' }}
+                  />
+                )}
               </div>
 
               {errorMsg && (
@@ -588,7 +908,12 @@ export function AuthGate({
 
               <button
                 type="submit"
-                disabled={loading || totpCode.replace(/\D/g, '').length < 6}
+                disabled={
+                  loading ||
+                  (useRecoveryMode
+                    ? totpCode.replace(/[^A-Z0-9]/g, '').length < 8
+                    : totpCode.replace(/\D/g, '').length < 6)
+                }
                 className="w-full py-3 px-5 rounded-lg text-sm font-medium transition-opacity disabled:opacity-50 cursor-pointer"
                 style={{
                   backgroundColor: 'var(--accent)',
@@ -597,12 +922,27 @@ export function AuthGate({
               >
                 {loading ? 'Wird geprüft …' : 'Anmelden'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setUseRecoveryMode((prev) => !prev);
+                  setTotpCode('');
+                  setErrorMsg(null);
+                }}
+                className="w-full text-center text-xs underline underline-offset-4 opacity-80 hover:opacity-100 cursor-pointer"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                {useRecoveryMode
+                  ? 'Zurück zum 6-stelligen Authenticator-Code'
+                  : 'Authenticator nicht griffbereit? Wiederherstellungscode nutzen'}
+              </button>
             </form>
           )}
         </div>
 
         <p className="text-xs text-center lg:text-left" style={{ color: 'var(--ink-muted)' }}>
-          Pflicht-2FA aktiv · Daten lokal auf deinem NAS ({authStatus.database.active === 'mariadb' ? 'MariaDB + SQLite-Backup' : 'SQLite'}).
+          Pflicht-2FA aktiv · Daten lokal auf deinem NAS ({dbSummary}).
         </p>
       </div>
     </div>

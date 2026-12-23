@@ -4,7 +4,16 @@ export type LetterStatus = 'draft' | 'scheduled' | 'sent';
 
 export type EmailDeliveryStatus = 'none' | 'sent' | 'skipped_no_smtp' | 'failed';
 
-export type FontStyleId = 'serif' | 'italic' | 'sans' | 'lovecraft';
+export type FontStyleId =
+  | 'serif'
+  | 'italic'
+  | 'sans'
+  | 'lovecraft'
+  | 'disney'
+  | 'comic'
+  | 'harley'
+  | 'hdr'
+  | 'anime';
 
 export type UserRole = 'admin' | 'member';
 
@@ -20,6 +29,24 @@ export interface UserProfile {
   createdAt: string;
 }
 
+export type BackupScheduleMode = 'daily' | '6h' | '12h' | 'weekly';
+
+export interface BackupScheduleConfig {
+  enabled: boolean;
+  mode: BackupScheduleMode;
+  time: string; // HH:mm for daily/weekly
+  keepSnapshots: number;
+  lastRunAt: string | null;
+  lastStatus: 'never' | 'ok' | 'error';
+  lastError: string | null;
+}
+
+export interface BackupSnapshotInfo {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+}
+
 export interface DatabaseStatusInfo {
   active: 'mariadb' | 'sqlite';
   mariadbConfigured: boolean;
@@ -27,6 +54,10 @@ export interface DatabaseStatusInfo {
   mariadbDatabase: string;
   sqliteBackupActive: boolean;
   lastError: string | null;
+  lastFailoverAt?: string | null;
+  failoverCount?: number;
+  backupSchedule?: BackupScheduleConfig;
+  snapshots?: BackupSnapshotInfo[];
 }
 
 export interface PlacedSticker {
@@ -49,6 +80,7 @@ export interface LetterDesign {
   sealMotifId: string;
   sealInitials: string;
   fontStyle: FontStyleId;
+  closingText?: string;
   stickers: PlacedSticker[];
   envelopeStickers: PlacedSticker[];
   photoIds: string[];
@@ -156,6 +188,7 @@ export interface AppSettingsResponse {
   preferredTheme: ThemeId;
   registrationOpen: boolean;
   gmailNotice: string;
+  remainingRecoveryCodes: number;
   database: DatabaseStatusInfo;
   smtp: {
     source: 'env' | 'db' | 'none';
@@ -193,4 +226,26 @@ export interface TwoFactorSetupPayload {
   manualKey: string;
   username: string;
   displayName: string;
+}
+
+export interface RecoveryCodesBundle {
+  codes: string[];
+  emailed: boolean;
+  emailTarget: string;
+  emailError?: string | null;
+}
+
+export interface SpellcheckIssue {
+  field: 'title' | 'body' | 'poem';
+  original: string;
+  suggestion: string;
+  reason: string;
+}
+
+export interface SpellcheckResult {
+  correctedTitle: string;
+  correctedBody: string;
+  correctedPoem: string;
+  issues: SpellcheckIssue[];
+  summary: string;
 }

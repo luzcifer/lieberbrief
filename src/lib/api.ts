@@ -1,6 +1,8 @@
 import type {
   AppSettingsResponse,
   AuthStatusResponse,
+  BackupScheduleMode,
+  BackupSnapshotInfo,
   DatabaseStatusInfo,
   LetterDesign,
   LetterRecord,
@@ -9,6 +11,8 @@ import type {
   NotificationRecord,
   PublicEnvelopePreview,
   PublicOpenedLetter,
+  RecoveryCodesBundle,
+  SpellcheckResult,
   TwoFactorSetupPayload,
   UserProfile,
 } from '../types.ts';
@@ -70,7 +74,11 @@ export const api = {
       false
     ),
   confirm2faSetup: (payload: { setupToken: string; code: string }) =>
-    requestJson<{ token: string; user: UserProfile }>(
+    requestJson<{
+      token: string;
+      user: UserProfile;
+      recoveryCodes: RecoveryCodesBundle;
+    }>(
       '/api/auth/2fa/setup-confirm',
       { method: 'POST', body: JSON.stringify(payload) },
       false
@@ -89,11 +97,24 @@ export const api = {
       false
     ),
   verify2fa: (payload: { challengeToken: string; code: string }) =>
-    requestJson<{ token: string; user: UserProfile }>(
+    requestJson<{
+      token: string;
+      user: UserProfile;
+      usedRecoveryCode?: boolean;
+      remainingRecoveryCodes?: number;
+    }>(
       '/api/auth/2fa/verify',
       { method: 'POST', body: JSON.stringify(payload) },
       false
     ),
+  regenerateRecoveryCodes: (code: string) =>
+    requestJson<{
+      recoveryCodes: RecoveryCodesBundle;
+      remainingRecoveryCodes: number;
+    }>('/api/auth/2fa/recovery-codes/regenerate', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
   logout: () => requestJson<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
 
   listLetters: () => requestJson<{ letters: LetterRecord[] }>('/api/letters'),
@@ -197,6 +218,12 @@ export const api = {
       pass?: string;
       from?: string;
     };
+    backupSchedule?: {
+      enabled?: boolean;
+      mode?: BackupScheduleMode;
+      time?: string;
+      keepSnapshots?: number;
+    };
     newPassword?: string;
   }) =>
     requestJson<AppSettingsResponse>('/api/settings', {
@@ -213,8 +240,28 @@ export const api = {
       ok: boolean;
       synced: boolean;
       counts: { users: number; letters: number; photos: number; replies: number };
+      snapshot: BackupSnapshotInfo;
       database: DatabaseStatusInfo;
     }>('/api/settings/backup-sync', { method: 'POST' }),
+  downloadBackupFile: async (filename?: string): Promise<{ blob: Blob; filename: string }> => {
+    const query = filename ? `?file=${encodeURIComponent(filename)}` : '';
+    const headers: Record<string, string> = {};
+    if (memoryToken) headers.Authorization = `Bearer ${memoryToken}`;
+    const res = await fetch(`/api/settings/backup-download${query}`, { headers });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(
+        typeof data?.error === 'string'
+          ? data.error
+          : `Backup-Download fehlgeschlagen (${res.status}).`
+      );
+    }
+    const blob = await res.blob();
+    return {
+      blob,
+      filename: filename || `liebespost-sqlite-${new Date().toISOString().slice(0, 10)}.db`,
+    };
+  },
 
   generatePoem: (payload: {
     partnerName: string;
@@ -225,6 +272,11 @@ export const api = {
     occasion: string;
   }) =>
     requestJson<{ title: string; poem: string }>('/api/ai/poem', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  checkSpelling: (payload: { title: string; body: string; poem: string }) =>
+    requestJson<SpellcheckResult>('/api/ai/spellcheck', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

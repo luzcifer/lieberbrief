@@ -343,6 +343,156 @@ function FrameOverlay({ frameId, color }: { frameId: string; color: string }) {
     );
   }
 
+  if (frameId === 'anime-sternrahmen') {
+    const pink = '#DF4884';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-lg"
+          style={{ borderColor: `${pink}66` }}
+        />
+        <div
+          className="absolute inset-1.5 border border-dashed rounded-md"
+          style={{ borderColor: '#7682D966' }}
+        />
+        {['top-1 left-1.5', 'top-1 right-1.5', 'bottom-1 left-1.5', 'bottom-1 right-1.5'].map((pos) => (
+          <span
+            key={pos}
+            className={`absolute ${pos} text-xs`}
+            style={{ color: pink }}
+          >
+            ✿
+          </span>
+        ))}
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-widest"
+          style={{ color: '#6E79D6' }}
+        >
+          ✦ ★ ✦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'mustang-chrom') {
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: '#1A2D4F99' }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: '#B81D2488' }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-3 text-[10px] font-harley-body tracking-[0.26em] uppercase"
+          style={{ color: '#B81D24' }}
+        >
+          ★ GT · V8 ★
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'motorrad-nieten') {
+    const orange = '#E57424';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[4px]"
+          style={{ borderColor: `${orange}88` }}
+        />
+        <div
+          className="absolute inset-2 border border-dashed rounded-[2px]"
+          style={{ borderColor: '#C7A15A66' }}
+        />
+        {['top-1 left-1', 'top-1 right-1', 'bottom-1 left-1', 'bottom-1 right-1'].map((pos) => (
+          <span
+            key={pos}
+            className={`absolute ${pos} w-2.5 h-2.5 rounded-full border`}
+            style={{ backgroundColor: '#D6CFC7', borderColor: '#5C4D43' }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (frameId === 'hdr-elbenranke') {
+    const gold = '#9A6F26';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[3px]"
+          style={{ borderColor: `${gold}88` }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: '#2C4A3466' }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs font-hdr-head tracking-[0.24em]"
+          style={{ color: gold }}
+        >
+          ✦ ◯ ✦
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2 text-xs font-hdr-head tracking-[0.24em]"
+          style={{ color: '#2C4A34' }}
+        >
+          ❦ ✦ ❦
+        </div>
+      </div>
+    );
+  }
+
+  if (frameId === 'avatar-vier-elemente') {
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-[4px]"
+          style={{ borderColor: '#2A7CA866' }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-[2px]"
+          style={{ borderColor: '#D96B2748' }}
+        />
+        <span className="absolute top-1 left-2 text-xs" style={{ color: '#3996C8' }}>〰</span>
+        <span className="absolute top-1 right-2 text-xs" style={{ color: '#D96B27' }}>🔥</span>
+        <span className="absolute bottom-1 left-2 text-xs" style={{ color: '#4E8F52' }}>◆</span>
+        <span className="absolute bottom-1 right-2 text-xs" style={{ color: '#C89B42' }}>🌀</span>
+      </div>
+    );
+  }
+
+  if (frameId === 'disney-sternenstaub') {
+    const gold = '#D9A426';
+    return (
+      <div className="pointer-events-none absolute inset-3.5">
+        <div
+          className="absolute inset-0 border-2 rounded-xl"
+          style={{ borderColor: '#3A58B866' }}
+        />
+        <div
+          className="absolute inset-1.5 border rounded-lg"
+          style={{ borderColor: `${gold}77` }}
+        />
+        <div
+          className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-[0.25em]"
+          style={{ color: gold }}
+        >
+          ✧ ★ ✧
+        </div>
+        <div
+          className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2 text-xs tracking-[0.25em]"
+          style={{ color: '#3A58B8' }}
+        >
+          ✦ ♥ ✦
+        </div>
+      </div>
+    );
+  }
+
   // jugendstil-ecken
   return (
     <div className="pointer-events-none absolute inset-4">
@@ -649,16 +799,43 @@ export function LetterCanvas({
     }).format(new Date());
 
   const headingFontClass =
-    design.fontStyle === 'lovecraft' ? 'font-lovecraft' : 'font-display';
+    design.fontStyle === 'lovecraft'
+      ? 'font-lovecraft'
+      : design.fontStyle === 'disney'
+        ? 'font-disney'
+        : design.fontStyle === 'comic'
+          ? 'font-comic-head'
+          : design.fontStyle === 'harley'
+            ? 'font-harley-head'
+            : design.fontStyle === 'hdr'
+              ? 'font-hdr-head'
+              : design.fontStyle === 'anime'
+                ? 'font-anime'
+                : 'font-display';
 
   const bodyFontClass =
     design.fontStyle === 'lovecraft'
       ? 'font-lovecraft text-[18px] leading-[1.82]'
-      : design.fontStyle === 'italic'
-        ? 'font-display italic text-[19px] leading-[1.75]'
-        : design.fontStyle === 'sans'
-          ? 'font-ui text-[15px] leading-[1.8]'
-          : 'font-display text-[19px] leading-[1.75]';
+      : design.fontStyle === 'disney'
+        ? 'font-disney text-[18px] leading-[1.82]'
+        : design.fontStyle === 'comic'
+          ? 'font-comic-body text-[17px] leading-[1.78] font-medium'
+          : design.fontStyle === 'harley'
+            ? 'font-harley-body text-[16px] leading-[1.82]'
+            : design.fontStyle === 'hdr'
+              ? 'font-hdr-body text-[15.5px] leading-[1.9]'
+              : design.fontStyle === 'anime'
+                ? 'font-anime text-[15.5px] leading-[1.85]'
+                : design.fontStyle === 'italic'
+                  ? 'font-display italic text-[19px] leading-[1.75]'
+                  : design.fontStyle === 'sans'
+                    ? 'font-ui text-[15px] leading-[1.8]'
+                    : 'font-display text-[19px] leading-[1.75]';
+
+  const closingLabel =
+    typeof design.closingText === 'string' && design.closingText.trim().length > 0
+      ? design.closingText.trim()
+      : 'In Liebe & Leidenschaft,';
 
   return (
     <div
@@ -911,12 +1088,12 @@ export function LetterCanvas({
           >
             <div>
               <p
-                className="font-display italic text-lg"
+                className={`${headingFontClass} italic text-lg`}
                 style={{ color: paper.mutedColor }}
               >
-                In Liebe &amp; Leidenschaft,
+                {closingLabel}
               </p>
-              <p className="font-display text-2xl font-medium mt-1">
+              <p className={`${headingFontClass} text-2xl font-medium mt-1`}>
                 {senderName || 'Dein Herz'}
               </p>
             </div>

@@ -322,6 +322,98 @@ function StampSvgArtwork({
           <circle cx="50" cy="50" r="4.5" fill={ink} />
         </svg>
       );
+    case 'an-sakura':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <g fill="#F8A8C8" stroke={ink} strokeWidth="1.6" strokeLinejoin="round">
+            {[0, 72, 144, 216, 288].map((deg) => (
+              <path
+                key={deg}
+                d="M50 48 C42 35 42 22 48 18 L50 24 L52 18 C58 22 58 35 50 48 Z"
+                transform={`rotate(${deg} 50 48)`}
+              />
+            ))}
+          </g>
+          <circle cx="50" cy="48" r="6" fill="#FFD166" stroke={ink} strokeWidth="1.4" />
+          <path d="M22 76 Q50 66 78 76" fill="none" stroke={ink} strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="30" cy="71" r="2.2" fill="#F8A8C8" />
+          <circle cx="70" cy="71" r="2.2" fill="#F8A8C8" />
+        </svg>
+      );
+    case 'mu-pony':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {/* Iconic Tri-Bar Pony Stripes */}
+          <rect x="33" y="20" width="9" height="58" rx="1.5" fill="#C41E3A" />
+          <rect x="45.5" y="20" width="9" height="58" rx="1.5" fill="#F4F4F4" stroke={ink} strokeWidth="1" />
+          <rect x="58" y="20" width="9" height="58" rx="1.5" fill="#1B3B7B" />
+          {/* Galloping Mustang silhouette */}
+          <path
+            d="M22 57 C28 48 39 45 50 45 C61 45 70 40 76 34 C79 38 77 45 71 49 C74 54 78 60 80 65 L73 65 L66 56 C57 58 46 58 39 56 L30 66 L24 64 L32 54 L20 60 Z"
+            fill="#1D1D1F"
+            stroke="#EAEAEA"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case 'mo-chopper':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {/* Shield & Winged Bar */}
+          <path
+            d="M22 30 L50 22 L78 30 L74 60 C70 72 58 78 50 82 C42 78 30 72 26 60 Z"
+            fill="#1D1916"
+            stroke="#FF6B1A"
+            strokeWidth="2.4"
+          />
+          <rect x="16" y="42" width="68" height="16" rx="2" fill="#FF6B1A" stroke="#1D1916" strokeWidth="1.8" />
+          <path d="M27 50 L73 50" stroke="#1D1916" strokeWidth="1.4" strokeDasharray="3 2" />
+          <circle cx="50" cy="34" r="4.5" fill="none" stroke="#F0D090" strokeWidth="1.6" />
+          <path d="M36 67 L50 74 L64 67" fill="none" stroke="#F0D090" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      );
+    case 'hr-ring':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          <circle cx="50" cy="50" r="28" fill="none" stroke="#D4AF37" strokeWidth="9" />
+          <circle cx="50" cy="50" r="28" fill="none" stroke={ink} strokeWidth="1.4" strokeDasharray="4 3" />
+          <circle cx="50" cy="50" r="32.5" fill="none" stroke="#9C7A1F" strokeWidth="1.2" />
+          <circle cx="50" cy="50" r="23.5" fill="none" stroke="#9C7A1F" strokeWidth="1.2" />
+          <path d="M38 44 Q50 38 62 44 M38 56 Q50 62 62 56" fill="none" stroke={ink} strokeWidth="1.3" strokeLinecap="round" />
+        </svg>
+      );
+    case 'av-elements':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {/* Four Nations Quadrant Emblem */}
+          <circle cx="50" cy="50" r="31" fill="none" stroke={ink} strokeWidth="1.8" />
+          {/* Water (top left) */}
+          <path d="M26 42 Q34 35 42 42" fill="none" stroke="#2884B8" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M28 47 Q34 42 40 47" fill="none" stroke="#2884B8" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Earth (top right) */}
+          <rect x="57" y="33" width="14" height="14" rx="2" fill="none" stroke="#3F7D44" strokeWidth="2.2" />
+          <circle cx="64" cy="40" r="2.2" fill="#3F7D44" />
+          {/* Fire (bottom left) */}
+          <path d="M34 72 C27 65 29 56 35 52 C37 57 42 59 41 67 C40 70 37 72 34 72 Z" fill="#C93B2B" />
+          {/* Air (bottom right) */}
+          <path d="M56 64 C60 56 69 57 70 63 C71 67 66 70 62 67 C60 65 62 62 65 63" fill="none" stroke="#D19A2A" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'ds-castle':
+      return (
+        <svg viewBox="0 0 100 100" className="w-full h-full" aria-hidden="true">
+          {/* Fairytale Castle & Shooting Star Arc */}
+          <path d="M18 46 Q50 14 82 40" fill="none" stroke="#E0A82E" strokeWidth="2" strokeDasharray="3 2" />
+          <path d="M82 40 L84 35 L86 40 L91 42 L86 44 L84 49 L82 44 L77 42 Z" fill="#E0A82E" />
+          <rect x="30" y="54" width="40" height="24" fill="#3A5DA8" stroke={ink} strokeWidth="1.5" />
+          <rect x="44" y="36" width="12" height="42" fill="#4E73C2" stroke={ink} strokeWidth="1.5" />
+          <polygon points="50,18 42,36 58,36" fill="#2A4480" stroke={ink} strokeWidth="1.4" />
+          <polygon points="34,40 27,54 41,54" fill="#2A4480" stroke={ink} strokeWidth="1.3" />
+          <polygon points="66,40 59,54 73,54" fill="#2A4480" stroke={ink} strokeWidth="1.3" />
+          <path d="M45 78 L45 65 C45 61 55 61 55 65 L55 78 Z" fill="#FFF2CC" />
+        </svg>
+      );
     case 'keyhole':
     default:
       return (

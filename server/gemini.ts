@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import type { SpellcheckIssue, SpellcheckResult } from '../src/types.ts';
 
 export interface PoemRequestInput {
   partnerName: string;
@@ -97,4 +98,105 @@ export async function generateLovePoem(
       poem: rawText,
     };
   }
+}
+
+export async function checkLetterSpelling(params: {
+  title: string;
+  body: string;
+  poem: string;
+}): Promise<SpellcheckResult> {
+  if (!process.env.GEMINI_API_KEY) {
+    throw new Error(
+      'GEMINI_API_KEY ist auf dem Server nicht gesetzt. Die KI-Rechtschreibprüfung benötigt einen hinterlegten GEMINI_API_KEY (die Browser-Rechtschreibprüfung ist im Textfeld aber weiterhin aktiv).'
+    );
+  }
+
+  const prompt = [
+    'Bitte prüfe den folgenden deutschen Brief auf Rechtschreibung, Tippfehler, Groß-/Kleinschreibung, Grammatik und Zeichensetzung.',
+    'WICHTIG: Verändere NICHT den persönlichen Stil, keine Kosenamen, keine Emojis und keine Zeilenumbrüche — korrigiere ausschließlich echte Rechtschreib-, Grammatik- und Zeichensetzungsfehler.',
+    '',
+    `[TITEL]\n${params.title || ''}`,
+    '',
+    `[BRIEFTEXT]\n${params.body || ''}`,
+    '',
+    `[GEDICHT]\n${params.poem || ''}`,
+  ].join('\n');
+
+  const interaction = await ai.interactions.create({
+    model: 'gemini-helium',
+    input: prompt,
+    system_instruction:
+      'Du bist ein präziser, einfühlsamer deutscher Korrekturleser für persönliche Briefe und Gedichte. ' +
+      'Korrigiere nur echte Rechtschreib-, Grammatik-, Groß-/Kleinschreibungs- und Zeichensetzungsfehler, ohne den persönlichen Tonfall umzuschreiben. ' +
+      'Wenn ein Feld leer ist, gib einen leeren String zurück. Wenn keine Fehler gefunden wurden, gib ein leeres issues-Array zurück.',
+    generation_config: {
+      thinking_level: 'low',
+    },
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: {
+        type: 'object',
+        properties: {
+          correctedTitle: { type: 'string' },
+          correctedBody: { type: 'string' },
+          correctedPoem: { type: 'string' },
+          summary: {
+            type: 'string',
+            description: 'Kurze deutsche Zusammenfassung (1 Satz), z. B. wie viele Korrekturen gefunden wurden.',
+          },
+          issues: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                field: { type: 'string', enum: ['title', 'body', 'poem'] },
+                original: { type: 'string' },
+                suggestion: { type: 'string' },
+                reason: { type: 'string' },
+              },
+              required: ['field', 'original', 'suggestion', 'reason'],
+            },
+          },
+        },
+        required: ['correctedTitle', 'correctedBody', 'correctedPoem', 'summary', 'issues'],
+      },
+    },
+    store: false,
+  });
+
+  const rawText = interaction.output_text?.trim();
+  if (!rawText) {
+    throw new Error('Die Rechtschreibprüfung hat keine Antwort geliefert.');
+  }
+
+  const parsed = JSON.parse(rawText) as Partial<SpellcheckResult>;
+  const issues: SpellcheckIssue[] = Array.isArray(parsed.issues)
+    ? parsed.issues
+        .filter((item) => item && typeof item.original === 'string' && typeof item.suggestion === 'string')
+        .slice(0, 40)
+        .map((item) => ({
+          field:
+            item.field === 'title' || item.field === 'poem' ? item.field : 'body',
+          original: item.original.slice(0, 200),
+          suggestion: item.suggestion.slice(0, 200),
+          reason: typeof item.reason === 'string' ? item.reason.slice(0, 180) : 'Rechtschreibung',
+        }))
+    : [];
+
+  return {
+    correctedTitle:
+      typeof parsed.correctedTitle === 'string' ? parsed.correctedTitle : params.title,
+    correctedBody:
+      typeof parsed.correctedBody === 'string' ? parsed.correctedBody : params.body,
+    correctedPoem:
+      typeof parsed.correctedPoem === 'string' ? parsed.correctedPoem : params.poem,
+    issues,
+    summary:
+      typeof parsed.summary === 'string' && parsed.summary.trim()
+        ? parsed.summary.trim()
+        : issues.length === 0
+          ? 'Keine Rechtschreibfehler gefunden – dein Brief liest sich wunderbar.'
+          : `${issues.length} Korrekturvorschlag${issues.length === 1 ? '' : 'e'} gefunden.`,
+  };
 }

@@ -1,6 +1,10 @@
 import {
   Check,
+  Clock,
+  Copy,
   Database,
+  Download,
+  KeyRound,
   Lock,
   Mail,
   RefreshCw,
@@ -11,7 +15,12 @@ import {
 import { useEffect, useState } from 'react';
 import { THEMES } from '../data/catalog.ts';
 import { api } from '../lib/api.ts';
-import type { AppSettingsResponse, ThemeId } from '../types.ts';
+import type {
+  AppSettingsResponse,
+  BackupScheduleMode,
+  RecoveryCodesBundle,
+  ThemeId,
+} from '../types.ts';
 
 interface SettingsViewProps {
   settings: AppSettingsResponse | null;
@@ -19,6 +28,35 @@ interface SettingsViewProps {
   onThemeChange: (theme: ThemeId) => void;
   onSettingsUpdated: (settings: AppSettingsResponse) => void;
   onShowToast: (message: string) => void;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function downloadRecoveryCodesTxt(username: string, codes: string[]) {
+  const lines = [
+    'Liebespost – 2FA-Wiederherstellungscodes',
+    `Konto: @${username}`,
+    `Erstellt am: ${new Date().toLocaleString('de-DE')}`,
+    '',
+    'Jeder Code kann genau EINMAL statt der Authenticator-App verwendet werden.',
+    'Bitte sicher aufbewahren (z. B. Passwortmanager oder ausgedruckt):',
+    '',
+    ...codes.map((c, idx) => `${String(idx + 1).padStart(2, '0')}. ${c}`),
+    '',
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `liebespost-2fa-codes-${username.replace(/[^a-z0-9_-]/gi, '') || 'konto'}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 export function SettingsView({
@@ -44,12 +82,33 @@ export function SettingsView({
   const [smtpPass, setSmtpPass] = useState('');
   const [smtpFrom, setSmtpFrom] = useState(settings?.smtp.from || '');
 
+  // Scheduled SQLite backup config
+  const [backupEnabled, setBackupEnabled] = useState(
+    settings?.database.backupSchedule?.enabled ?? true
+  );
+  const [backupMode, setBackupMode] = useState<BackupScheduleMode>(
+    settings?.database.backupSchedule?.mode ?? 'daily'
+  );
+  const [backupTime, setBackupTime] = useState(
+    settings?.database.backupSchedule?.time ?? '03:00'
+  );
+  const [backupKeep, setBackupKeep] = useState(
+    String(settings?.database.backupSchedule?.keepSnapshots ?? 7)
+  );
+
+  // Recovery codes regeneration state
+  const [regenTotp, setRegenTotp] = useState('');
+  const [regenLoading, setRegenLoading] = useState(false);
+  const [regenBundle, setRegenBundle] = useState<RecoveryCodesBundle | null>(null);
+  const [copiedRecovery, setCopiedRecovery] = useState(false);
+
   const [newPassword, setNewPassword] = useState('');
   const [testEmailTo, setTestEmailTo] = useState(settings?.defaultSenderEmail || '');
 
   const [saving, setSaving] = useState(false);
   const [testingMail, setTestingMail] = useState(false);
   const [syncingBackup, setSyncingBackup] = useState(false);
+  const [downloadingBackup, setDownloadingBackup] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,6 +122,12 @@ export function SettingsView({
     setSmtpSecure(settings.smtp.secure);
     setSmtpUser(settings.smtp.user);
     setSmtpFrom(settings.smtp.from);
+    if (settings.database.backupSchedule) {
+      setBackupEnabled(settings.database.backupSchedule.enabled);
+      setBackupMode(settings.database.backupSchedule.mode);
+      setBackupTime(settings.database.backupSchedule.time);
+      setBackupKeep(String(settings.database.backupSchedule.keepSnapshots));
+    }
     if (!testEmailTo && settings.defaultSenderEmail) {
       setTestEmailTo(settings.defaultSenderEmail);
     }
@@ -92,6 +157,14 @@ export function SettingsView({
                 pass: smtpPass || undefined,
               }
             : undefined,
+        backupSchedule: isAdmin
+          ? {
+              enabled: backupEnabled,
+              mode: backupMode,
+              time: backupTime,
+              keepSnapshots: Math.min(30, Math.max(1, Number(backupKeep) || 7)),
+            }
+          : undefined,
         newPassword: newPassword.trim() ? newPassword.trim() : undefined,
       });
       onSettingsUpdated(updated);
@@ -133,17 +206,77 @@ export function SettingsView({
         onSettingsUpdated({ ...settings, database: res.database });
       }
       onShowToast(
-        res.synced
-          ? `MariaDB erfolgreich in SQLite gesichert (${res.counts.users} Konten, ${res.counts.letters} Briefe, ${res.counts.photos} Fotos).`
-          : 'Aktuell läuft SQLite direkt als Primärdatenbank.'
+        res.snapshot
+          ? `SQLite-Sicherung „${res.snapshot.filename}“ erstellt (${res.counts.letters} Briefe, ${res.counts.photos} Fotos).`
+          : 'SQLite-Sicherung wurde aktualisiert.'
       );
     } catch (err) {
       setErrorMsg(
-        err instanceof Error ? err.message : 'Backup-Synchronisierung fehlgeschlagen.'
+        err instanceof Error ? err.message : 'Backup-Erstellung fehlgeschlagen.'
       );
     } finally {
       setSyncingBackup(false);
     }
+  };
+
+  const handleDownloadBackup = async (snapshotFilename?: string) => {
+    const key = snapshotFilename || '__live__';
+    setDownloadingBackup(key);
+    setErrorMsg(null);
+    try {
+      await api.downloadBackupFile(snapshotFilename);
+      onShowToast(
+        snapshotFilename
+          ? `Backup „${snapshotFilename}“ wird heruntergeladen.`
+          : 'Aktuelle SQLite-Datenbank wird heruntergeladen.'
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Backup-Download fehlgeschlagen.'
+      );
+    } finally {
+      setDownloadingBackup(null);
+    }
+  };
+
+  const handleRegenerateRecoveryCodes = async () => {
+    if (regenTotp.replace(/\D/g, '').length < 6) {
+      setErrorMsg('Bitte gib zuerst deinen aktuellen 6-stelligen Authenticator-Code ein.');
+      return;
+    }
+    setRegenLoading(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.regenerateRecoveryCodes(regenTotp.trim());
+      setRegenBundle(res.recoveryCodes);
+      setRegenTotp('');
+      if (settings) {
+        onSettingsUpdated({
+          ...settings,
+          remainingRecoveryCodes: res.remainingRecoveryCodes,
+        });
+      }
+      onShowToast(
+        res.recoveryCodes.emailed
+          ? `8 neue 2FA-Notfallcodes erstellt und an ${res.recoveryCodes.emailTarget} gesendet.`
+          : '8 neue 2FA-Notfallcodes erstellt – bitte jetzt als .txt herunterladen.'
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Wiederherstellungscodes konnten nicht neu erzeugt werden.'
+      );
+    } finally {
+      setRegenLoading(false);
+    }
+  };
+
+  const handleCopyRecoveryCodes = () => {
+    if (!regenBundle) return;
+    void navigator.clipboard.writeText(regenBundle.codes.join('\n'));
+    setCopiedRecovery(true);
+    setTimeout(() => setCopiedRecovery(false), 2200);
   };
 
   return (
@@ -151,8 +284,8 @@ export function SettingsView({
       <div>
         <h1 className="font-display text-4xl font-medium">Einstellungen &amp; Familie</h1>
         <p className="text-sm mt-1" style={{ color: 'var(--ink-muted)' }}>
-          Verwalte dein persönliches Konto, die visuelle Stimmung sowie als Familien-Admin den
-          E-Mail-Versand und das Datenbank-Backup.
+          Verwalte dein persönliches Konto, 2FA-Wiederherstellungscodes, die visuelle Stimmung
+          sowie als Familien-Admin den E-Mail-Versand und den SQLite-Backup-Zeitplan.
         </p>
       </div>
 
@@ -192,6 +325,152 @@ export function SettingsView({
           </div>
         </section>
       )}
+
+      {/* 2FA Recovery Codes Management */}
+      <section
+        className="rounded-xl border p-6 space-y-4"
+        style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <KeyRound className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <h2 className="font-display text-2xl font-medium">
+                2FA-Wiederherstellungscodes
+              </h2>
+            </div>
+            <p className="text-xs mt-1" style={{ color: 'var(--ink-muted)' }}>
+              Einmalige Notfallcodes, falls dein Smartphone verloren geht. Neue Codes werden
+              automatisch an deine hinterlegte E-Mail gesendet und stehen sofort als .txt-Download
+              bereit.
+            </p>
+          </div>
+          <span
+            className="text-xs font-medium tabular-nums px-3 py-1.5 rounded-lg border"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+            }}
+          >
+            Noch {settings?.remainingRecoveryCodes ?? 0} von 8 Codes verfügbar
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+          <div className="sm:w-56">
+            <label
+              className="block text-xs font-medium mb-1.5"
+              style={{ color: 'var(--ink-muted)' }}
+            >
+              Aktueller 6-stelliger 2FA-Code
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={8}
+              value={regenTotp}
+              onChange={(e) => setRegenTotp(e.target.value.replace(/[^0-9\s-]/g, ''))}
+              placeholder="123 456"
+              className="w-full px-3.5 py-2 rounded-lg border text-sm font-mono tracking-widest bg-transparent"
+              style={{ borderColor: 'var(--border)' }}
+            />
+          </div>
+          <button
+            type="button"
+            disabled={regenLoading || regenTotp.replace(/\D/g, '').length < 6}
+            onClick={handleRegenerateRecoveryCodes}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border text-xs font-medium disabled:opacity-50 cursor-pointer"
+            style={{
+              borderColor: 'var(--border-strong)',
+              backgroundColor: 'var(--surface)',
+              color: 'var(--ink)',
+            }}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${regenLoading ? 'animate-spin' : ''}`} />
+            {regenLoading
+              ? 'Erstelle neue Codes …'
+              : '8 neue Codes erstellen & per E-Mail senden'}
+          </button>
+        </div>
+
+        {regenBundle && (
+          <div
+            className="rounded-xl border p-4 space-y-3"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border-strong)',
+            }}
+          >
+            <div className="text-xs leading-relaxed">
+              {regenBundle.emailed ? (
+                <p>
+                  <strong>Automatisch versendet:</strong> Eine Kopie ging an{' '}
+                  <strong>{regenBundle.emailTarget}</strong>. Alle vorherigen Notfallcodes wurden
+                  ungültig gemacht.
+                </p>
+              ) : (
+                <p style={{ color: 'var(--ink-muted)' }}>
+                  {regenBundle.emailError ||
+                    'Kein automatischer E-Mail-Versand möglich – bitte lade die neuen Codes jetzt direkt herunter.'}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {regenBundle.codes.map((code) => (
+                <code
+                  key={code}
+                  className="text-center text-xs font-mono font-semibold py-2 px-2 rounded-md border select-all"
+                  style={{
+                    backgroundColor: 'var(--card)',
+                    borderColor: 'var(--border)',
+                  }}
+                >
+                  {code}
+                </code>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  downloadRecoveryCodesTxt(settings?.user.username || 'konto', regenBundle.codes)
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--accent)',
+                  color: 'var(--accent-contrast)',
+                }}
+              >
+                <Download className="w-3.5 h-3.5" />
+                Als .txt herunterladen
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyRecoveryCodes}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--card)',
+                }}
+              >
+                {copiedRecovery ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                    Kopiert
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    Alle kopieren
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* 3 Themes Picker */}
       <section
@@ -273,7 +552,7 @@ export function SettingsView({
               className="block text-xs font-medium mb-1.5"
               style={{ color: 'var(--ink-muted)' }}
             >
-              Deine E-Mail (für Öffnungs-Hinweise)
+              Deine E-Mail (für 2FA-Notfallcodes &amp; Hinweise)
             </label>
             <input
               type="email"
@@ -564,83 +843,273 @@ export function SettingsView({
         </section>
       )}
 
-      {/* Password & Database Backup Row */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <section
-          className="rounded-xl border p-6 space-y-4"
-          style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center gap-2">
-            <Lock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <h2 className="font-display text-2xl font-medium">Dein Passwort ändern</h2>
-          </div>
+      {/* MariaDB Auto-Failover & Scheduled SQLite Backups */}
+      <section
+        className="rounded-xl border p-6 space-y-5"
+        style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <label
-              className="block text-xs font-medium mb-1.5"
-              style={{ color: 'var(--ink-muted)' }}
-            >
-              Neues Passwort (optional)
-            </label>
-            <input
-              type="password"
-              minLength={6}
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="Mindestens 6 Zeichen"
-              className="w-full px-3.5 py-2.5 rounded-lg border text-sm bg-transparent"
-              style={{ borderColor: 'var(--border)' }}
-            />
+            <div className="flex items-center gap-2">
+              <Database className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <h2 className="font-display text-2xl font-medium">
+                MariaDB, Auto-Failover &amp; SQLite-Backup-Zeitplan
+              </h2>
+            </div>
+            <p className="text-xs mt-1" style={{ color: 'var(--ink-muted)' }}>
+              Ist MariaDB nicht erreichbar, schaltet Liebespost im laufenden Betrieb automatisch
+              auf SQLite um und verbindet sich nach der Wiederherstellung selbstständig neu.
+            </p>
           </div>
-        </section>
+        </div>
 
-        <section
-          className="rounded-xl border p-6 space-y-3"
-          style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+        <div
+          className="rounded-lg border p-4 text-xs space-y-1.5"
+          style={{
+            backgroundColor: 'var(--surface)',
+            borderColor: 'var(--border)',
+            color: 'var(--ink-muted)',
+          }}
         >
-          <div className="flex items-center gap-2">
-            <Database className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-            <h2 className="font-display text-2xl font-medium">MariaDB &amp; SQLite-Backup</h2>
-          </div>
-
-          <div className="text-xs space-y-1.5" style={{ color: 'var(--ink-muted)' }}>
-            <p>
-              Aktive Datenbank:{' '}
-              <strong style={{ color: 'var(--ink)' }}>
-                {settings?.database.active === 'mariadb'
-                  ? `MariaDB (${settings.database.mariadbHost}/${settings.database.mariadbDatabase})`
+          <p>
+            Aktive Datenbank:{' '}
+            <strong style={{ color: 'var(--ink)' }}>
+              {settings?.database.active === 'mariadb'
+                ? `MariaDB (${settings.database.mariadbHost}/${settings.database.mariadbDatabase})`
+                : settings?.database.mariadbConfigured
+                  ? 'SQLite lokal – Automatisches Failover aktiv (MariaDB wird alle 60 Sek. geprüft)'
                   : 'SQLite lokal (/app/data/liebespost.db)'}
-              </strong>
-            </p>
+            </strong>
+          </p>
+          <p>
+            SQLite-Spiegelung:{' '}
+            <strong style={{ color: 'var(--ink)' }}>
+              {settings?.database.active === 'mariadb'
+                ? 'Live-Spiegelung bei jedem Schreibvorgang aktiv'
+                : 'Läuft direkt als lokaler Ausfallschutz'}
+            </strong>
+          </p>
+          {settings?.database.failoverCount ? (
             <p>
-              SQLite-Backup:{' '}
-              <strong style={{ color: 'var(--ink)' }}>
-                {settings?.database.active === 'mariadb'
-                  ? 'Live-Spiegelung bei jedem Schreibvorgang aktiv'
-                  : 'Läuft direkt als lokaler Ausfallschutz'}
-              </strong>
+              Automatische Umschaltungen seit Start:{' '}
+              <strong style={{ color: 'var(--ink)' }}>{settings.database.failoverCount}</strong>
+              {settings.database.lastFailoverAt && (
+                <> (zuletzt {new Date(settings.database.lastFailoverAt).toLocaleString('de-DE')})</>
+              )}
             </p>
-            {settings?.database.lastError && (
-              <p className="text-red-600 dark:text-red-400">
-                MariaDB-Hinweis: {settings.database.lastError}
-              </p>
-            )}
-          </div>
-
-          {isAdmin && settings?.database.active === 'mariadb' && (
-            <button
-              type="button"
-              disabled={syncingBackup}
-              onClick={handleBackupSync}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-medium disabled:opacity-50 cursor-pointer"
-              style={{ borderColor: 'var(--border-strong)', color: 'var(--ink)' }}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncingBackup ? 'animate-spin' : ''}`} />
-              {syncingBackup ? 'Synchronisiert …' : 'Jetzt vollständig in SQLite sichern'}
-            </button>
+          ) : null}
+          {settings?.database.lastError && (
+            <p className="text-red-600 dark:text-red-400">
+              MariaDB-Hinweis: {settings.database.lastError}
+            </p>
           )}
-        </section>
-      </div>
+        </div>
+
+        {isAdmin && (
+          <>
+            {/* Schedule Controls */}
+            <div
+              className="pt-4 border-t space-y-4"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <h3 className="text-sm font-semibold">Zeitplan für SQLite-Backup-Sicherungen</h3>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={backupEnabled}
+                    onChange={(e) => setBackupEnabled(e.target.checked)}
+                    className="accent-[var(--accent)]"
+                  />
+                  Automatische Sicherung aktiv
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label
+                    className="block text-xs font-medium mb-1.5"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    Intervall
+                  </label>
+                  <select
+                    value={backupMode}
+                    disabled={!backupEnabled}
+                    onChange={(e) => setBackupMode(e.target.value as BackupScheduleMode)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border text-sm disabled:opacity-50"
+                    style={{
+                      borderColor: 'var(--border)',
+                      backgroundColor: 'var(--card)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    <option value="daily">Täglich (feste Uhrzeit)</option>
+                    <option value="every6h">Alle 6 Stunden</option>
+                    <option value="every12h">Alle 12 Stunden</option>
+                    <option value="weekly">Wöchentlich (sonntags)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    className="block text-xs font-medium mb-1.5"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    Uhrzeit (bei Täglich / Wöchentlich)
+                  </label>
+                  <input
+                    type="time"
+                    disabled={!backupEnabled || (backupMode !== 'daily' && backupMode !== 'weekly')}
+                    value={backupTime}
+                    onChange={(e) => setBackupTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums disabled:opacity-50"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+
+                <div>
+                  <label
+                    className="block text-xs font-medium mb-1.5"
+                    style={{ color: 'var(--ink-muted)' }}
+                  >
+                    Sicherungen aufbewahren (1–30)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    disabled={!backupEnabled}
+                    value={backupKeep}
+                    onChange={(e) => setBackupKeep(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border text-sm bg-transparent tabular-nums disabled:opacity-50"
+                    style={{ borderColor: 'var(--border)' }}
+                  />
+                </div>
+              </div>
+
+              {settings?.database.backupSchedule?.lastRunAt && (
+                <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                  Letzte Sicherung:{' '}
+                  <strong style={{ color: 'var(--ink)' }}>
+                    {new Date(settings.database.backupSchedule.lastRunAt).toLocaleString('de-DE')}
+                  </strong>
+                  {settings.database.backupSchedule.lastStatus && (
+                    <> · {settings.database.backupSchedule.lastStatus}</>
+                  )}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2.5">
+                <button
+                  type="button"
+                  disabled={syncingBackup}
+                  onClick={handleBackupSync}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-medium disabled:opacity-50 cursor-pointer"
+                  style={{
+                    borderColor: 'var(--border-strong)',
+                    backgroundColor: 'var(--surface)',
+                    color: 'var(--ink)',
+                  }}
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingBackup ? 'animate-spin' : ''}`} />
+                  {syncingBackup ? 'Erstelle Backup …' : 'Jetzt SQLite-Backup erstellen'}
+                </button>
+
+                <button
+                  type="button"
+                  disabled={downloadingBackup === '__live__'}
+                  onClick={() => handleDownloadBackup()}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-medium disabled:opacity-50 cursor-pointer"
+                  style={{ borderColor: 'var(--border-strong)', color: 'var(--ink)' }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadingBackup === '__live__'
+                    ? 'Lädt …'
+                    : 'Aktuelles SQLite-Backup (.db) laden'}
+                </button>
+              </div>
+            </div>
+
+            {/* Saved Snapshots List */}
+            {settings?.database.snapshots && settings.database.snapshots.length > 0 && (
+              <div
+                className="pt-4 border-t space-y-2.5"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <p className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
+                  Gespeicherte Sicherungspunkte (/app/data/backups)
+                </p>
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                  {settings.database.snapshots.map((snap) => (
+                    <div
+                      key={snap.filename}
+                      className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border text-xs"
+                      style={{
+                        backgroundColor: 'var(--surface)',
+                        borderColor: 'var(--border)',
+                      }}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-medium truncate">{snap.filename}</p>
+                        <p className="text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {new Date(snap.createdAt).toLocaleString('de-DE')} ·{' '}
+                          {formatBytes(snap.sizeBytes)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={downloadingBackup === snap.filename}
+                        onClick={() => handleDownloadBackup(snap.filename)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs shrink-0 cursor-pointer"
+                        style={{
+                          borderColor: 'var(--border-strong)',
+                          backgroundColor: 'var(--card)',
+                        }}
+                      >
+                        <Download className="w-3 h-3" />
+                        Laden
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* Password Change */}
+      <section
+        className="rounded-xl border p-6 space-y-4"
+        style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex items-center gap-2">
+          <Lock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+          <h2 className="font-display text-2xl font-medium">Dein Passwort ändern</h2>
+        </div>
+        <div className="max-w-md">
+          <label
+            className="block text-xs font-medium mb-1.5"
+            style={{ color: 'var(--ink-muted)' }}
+          >
+            Neues Passwort (optional)
+          </label>
+          <input
+            type="password"
+            minLength={6}
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Mindestens 6 Zeichen"
+            className="w-full px-3.5 py-2.5 rounded-lg border text-sm bg-transparent"
+            style={{ borderColor: 'var(--border)' }}
+          />
+        </div>
+      </section>
 
       <div className="flex justify-end">
         <button

@@ -12,6 +12,7 @@ import {
   RotateCw,
   Send,
   Sparkles,
+  SpellCheck,
   Stamp,
   Trash2,
   X,
@@ -40,6 +41,7 @@ import type {
   LetterRecord,
   LovePhoto,
   PlacedSticker,
+  SpellcheckResult,
   ThemeId,
 } from '../types.ts';
 import { LetterCanvas } from './LetterCanvas.tsx';
@@ -152,6 +154,7 @@ export function LetterEditorView({
           sealMotifId: 'herz',
           sealInitials: 'L&D',
           fontStyle: 'serif',
+          closingText: 'In Liebe & Leidenschaft,',
           stickers: [],
           envelopeStickers: [],
           photoIds: [],
@@ -167,6 +170,11 @@ export function LetterEditorView({
   const [poemLoading, setPoemLoading] = useState(false);
   const [poemError, setPoemError] = useState<string | null>(null);
 
+  // Spellcheck state
+  const [spellLoading, setSpellLoading] = useState(false);
+  const [spellError, setSpellError] = useState<string | null>(null);
+  const [spellResult, setSpellResult] = useState<SpellcheckResult | null>(null);
+
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -174,6 +182,47 @@ export function LetterEditorView({
   const [showSendModal, setShowSendModal] = useState(false);
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [stickerFilter, setStickerFilter] = useState<'Alle' | StickerCategory>('Alle');
+
+  const CLOSING_PRESETS = [
+    'In Liebe & Leidenschaft,',
+    'In ewiger Liebe,',
+    'Alles Liebe,',
+    'Für immer dein,',
+    'Für immer deine,',
+    'Mit ganzem Herzen,',
+    'Bis ganz bald,',
+  ];
+
+  const handleRunSpellcheck = async () => {
+    if (!title.trim() && !body.trim() && !poem.trim()) {
+      onShowToast('Schreibe zuerst einen Text, bevor die Rechtschreibung geprüft wird.');
+      return;
+    }
+    setSpellLoading(true);
+    setSpellError(null);
+    try {
+      const res = await api.checkSpelling({ title, body, poem });
+      setSpellResult(res);
+      if (res.issues.length === 0) {
+        onShowToast('Rechtschreibung geprüft – keine Fehler gefunden.');
+      }
+    } catch (err) {
+      setSpellError(
+        err instanceof Error ? err.message : 'Rechtschreibprüfung fehlgeschlagen.'
+      );
+    } finally {
+      setSpellLoading(false);
+    }
+  };
+
+  const handleApplySpellcheck = () => {
+    if (!spellResult) return;
+    if (title.trim()) setTitle(spellResult.correctedTitle);
+    if (body.trim()) setBody(spellResult.correctedBody);
+    if (poem.trim()) setPoem(spellResult.correctedPoem);
+    setSpellResult(null);
+    onShowToast('Korrekturen wurden in deinen Brief übernommen.');
+  };
 
   // Sync when switching which letter is being edited
   useEffect(() => {
@@ -197,10 +246,13 @@ export function LetterEditorView({
     if (letter?.design) {
       setDesign({
         ...letter.design,
+        closingText: letter.design.closingText ?? 'In Liebe & Leidenschaft,',
         envelopeStickers: letter.design.envelopeStickers || [],
       });
     }
     setSelectedStickerId(null);
+    setSpellResult(null);
+    setSpellError(null);
     setErrorMsg(null);
   }, [letter?.id, letter?.updatedAt]);
 
@@ -661,6 +713,8 @@ export function LetterEditorView({
               </label>
               <input
                 type="text"
+                lang="de"
+                spellCheck={true}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="z. B. Für heute Nacht – nur zwischen uns"
@@ -670,22 +724,124 @@ export function LetterEditorView({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                 <label className="text-xs font-medium" style={{ color: 'var(--ink-muted)' }}>
                   Dein Liebesbrief
                 </label>
-                <span className="text-xs tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                  {body.length} Zeichen
-                </span>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={spellLoading}
+                    onClick={handleRunSpellcheck}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-opacity disabled:opacity-50 cursor-pointer"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--surface)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    <SpellCheck className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                    {spellLoading ? 'Prüft …' : 'Rechtschreibung prüfen'}
+                  </button>
+                  <span className="text-xs tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                    {body.length} Zeichen
+                  </span>
+                </div>
               </div>
               <textarea
                 rows={6}
+                lang="de"
+                spellCheck={true}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 placeholder="Schreibe aus dem Herzen – zärtlich, ehrlich oder verführerisch …"
                 className="w-full px-3.5 py-3 rounded-lg border text-sm bg-transparent leading-relaxed resize-y"
                 style={{ borderColor: 'var(--border)' }}
               />
+
+              {spellError && (
+                <p className="text-xs text-red-600 dark:text-red-400 mt-2">{spellError}</p>
+              )}
+
+              {spellResult && (
+                <div
+                  className="mt-3 rounded-xl border p-4 space-y-3"
+                  style={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold flex items-center gap-1.5">
+                        <SpellCheck className="w-3.5 h-3.5" style={{ color: 'var(--accent)' }} />
+                        Ergebnis der Rechtschreibprüfung
+                      </p>
+                      <p className="text-xs mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+                        {spellResult.summary}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSpellResult(null)}
+                      aria-label="Rechtschreibprüfung schließen"
+                      className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {spellResult.issues.length > 0 && (
+                    <ul className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                      {spellResult.issues.map((issue, idx) => (
+                        <li
+                          key={`${issue.original}-${idx}`}
+                          className="text-xs rounded-lg border px-2.5 py-2"
+                          style={{
+                            backgroundColor: 'var(--card)',
+                            borderColor: 'var(--border)',
+                          }}
+                        >
+                          <span className="line-through opacity-70">{issue.original}</span>{' '}
+                          <span aria-hidden="true">→</span>{' '}
+                          <strong style={{ color: 'var(--accent)' }}>{issue.suggestion}</strong>
+                          {issue.reason && (
+                            <span className="block text-[11px] mt-0.5" style={{ color: 'var(--ink-muted)' }}>
+                              {issue.reason}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {spellResult.issues.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleApplySpellcheck}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--accent)',
+                          color: 'var(--accent-contrast)',
+                        }}
+                      >
+                        <Check className="w-3.5 h-3.5" />
+                        Alle Korrekturen übernehmen
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSpellResult(null)}
+                        className="px-3 py-1.5 rounded-lg border text-xs cursor-pointer"
+                        style={{ borderColor: 'var(--border)', color: 'var(--ink-muted)' }}
+                      >
+                        Beibehalten
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {WRITING_PROMPTS.map((p) => (
                   <button
@@ -702,6 +858,47 @@ export function LetterEditorView({
                     + {p.label}
                   </button>
                 ))}
+              </div>
+            </div>
+
+            {/* Editable Closing Line ("In Liebe & Leidenschaft," etc.) */}
+            <div>
+              <label
+                className="block text-xs font-medium mb-1.5"
+                style={{ color: 'var(--ink-muted)' }}
+              >
+                Grußformel vor deiner Unterschrift
+              </label>
+              <input
+                type="text"
+                lang="de"
+                spellCheck={true}
+                maxLength={120}
+                value={design.closingText ?? 'In Liebe & Leidenschaft,'}
+                onChange={(e) => updateDesign({ closingText: e.target.value })}
+                placeholder="z. B. In Liebe & Leidenschaft,"
+                className="w-full px-3.5 py-2 rounded-lg border text-sm bg-transparent"
+                style={{ borderColor: 'var(--border)' }}
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {CLOSING_PRESETS.map((preset) => {
+                  const active = (design.closingText ?? 'In Liebe & Leidenschaft,') === preset;
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => updateDesign({ closingText: preset })}
+                      className="px-2 py-1 text-[11px] rounded-md border transition-colors whitespace-nowrap cursor-pointer"
+                      style={{
+                        borderColor: active ? 'var(--accent)' : 'var(--border)',
+                        backgroundColor: active ? 'var(--surface)' : 'transparent',
+                        color: active ? 'var(--ink)' : 'var(--ink-muted)',
+                      }}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -856,6 +1053,8 @@ export function LetterEditorView({
                 </div>
                 <textarea
                   rows={4}
+                  lang="de"
+                  spellCheck={true}
                   value={poem}
                   onChange={(e) => setPoem(e.target.value)}
                   placeholder="Das generierte oder selbst geschriebene Gedicht erscheint hier …"
@@ -1013,20 +1212,25 @@ export function LetterEditorView({
 
             <div>
               <h3 className="text-sm font-semibold mb-2.5">Schriftstil im Brief</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     { id: 'serif', label: 'Klassisch', sample: 'Aa', cls: 'font-display' },
                     { id: 'italic', label: 'Poetisch', sample: 'Aa', cls: 'font-display italic' },
                     { id: 'sans', label: 'Minimal', sample: 'Aa', cls: 'font-ui' },
                     { id: 'lovecraft', label: 'Lovecraft', sample: 'Aa', cls: 'font-lovecraft' },
+                    { id: 'disney', label: 'Disney', sample: 'Aa', cls: 'font-disney' },
+                    { id: 'comic', label: 'Comic', sample: 'Aa', cls: 'font-comic-head' },
+                    { id: 'harley', label: 'Harley', sample: 'Aa', cls: 'font-harley-head' },
+                    { id: 'hdr', label: 'Herr der Ringe', sample: 'Aa', cls: 'font-hdr-head' },
+                    { id: 'anime', label: 'Anime Style', sample: 'Aa', cls: 'font-anime font-bold' },
                   ] as const
                 ).map((font) => (
                   <button
                     key={font.id}
                     type="button"
                     onClick={() => updateDesign({ fontStyle: font.id })}
-                    className="p-3 rounded-lg border text-center cursor-pointer"
+                    className="p-2.5 rounded-lg border text-center cursor-pointer"
                     style={{
                       borderColor:
                         design.fontStyle === font.id ? 'var(--accent)' : 'var(--border)',
@@ -1034,8 +1238,8 @@ export function LetterEditorView({
                         design.fontStyle === font.id ? 'var(--surface)' : 'transparent',
                     }}
                   >
-                    <span className={`block text-2xl ${font.cls}`}>{font.sample}</span>
-                    <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                    <span className={`block text-xl leading-tight ${font.cls}`}>{font.sample}</span>
+                    <span className="text-[11px] block mt-1 truncate" style={{ color: 'var(--ink-muted)' }}>
                       {font.label}
                     </span>
                   </button>
@@ -1396,6 +1600,12 @@ export function LetterEditorView({
                 {(
                   [
                     'Alle',
+                    'Anime',
+                    'Autos',
+                    'Motorrad',
+                    'Herr der Ringe',
+                    'Avatar',
+                    'Disney',
                     'H.P. Lovecraft',
                     'Yoga',
                     'Weihnachten',

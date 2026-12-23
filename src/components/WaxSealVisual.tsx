@@ -276,6 +276,71 @@ function SealMotifPath({
           ))}
         </g>
       );
+    case 'anime-sakura':
+      return (
+        <g fill={color} fillOpacity="0.2" stroke={color} strokeWidth="2" strokeLinejoin="round">
+          {[0, 72, 144, 216, 288].map((deg) => (
+            <path
+              key={deg}
+              d="M50 48 C44 37 44 27 48.5 25 L50 29.5 L51.5 25 C56 27 56 37 50 48 Z"
+              transform={`rotate(${deg} 50 50)`}
+            />
+          ))}
+          <circle cx="50" cy="50" r="4.5" fill={color} />
+        </g>
+      );
+    case 'mustang-pony':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="39" y1="26" x2="39" y2="74" strokeOpacity="0.45" />
+          <line x1="50" y1="26" x2="50" y2="74" strokeOpacity="0.45" />
+          <line x1="61" y1="26" x2="61" y2="74" strokeOpacity="0.45" />
+          <path
+            d="M27 56 C33 48 41 46 50 46 C59 46 66 42 71 37 C73 41 71 47 66 50 C69 54 72 59 73 63 L67 63 L62 56 C55 57 46 57 40 55 L33 63 L28 61 L35 53 L25 58 Z"
+            fill={color}
+            fillOpacity="0.28"
+          />
+        </g>
+      );
+    case 'motorrad-fluegel':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M28 32 L50 26 L72 32 L69 57 C66 66 57 71 50 74 C43 71 34 66 31 57 Z" fill={color} fillOpacity="0.16" />
+          <rect x="23" y="44" width="54" height="12" rx="1.5" fill={color} fillOpacity="0.26" />
+          <line x1="30" y1="50" x2="70" y2="50" strokeWidth="1.5" />
+        </g>
+      );
+    case 'hdr-ring':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round">
+          <circle cx="50" cy="50" r="22" strokeWidth="5" strokeOpacity="0.26" />
+          <circle cx="50" cy="50" r="24.5" strokeWidth="1.6" />
+          <circle cx="50" cy="50" r="19.5" strokeWidth="1.6" />
+          <path d="M36 45 Q50 38 64 45 M36 55 Q50 62 64 55" strokeWidth="1.5" strokeDasharray="3 2" />
+        </g>
+      );
+    case 'avatar-elemente':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="50" cy="50" r="23" strokeOpacity="0.55" />
+          <path d="M33 43 Q39 38 45 43" />
+          <rect x="55" y="36" width="10" height="10" rx="1.5" />
+          <path d="M39 66 C34 61 36 55 40 52 C42 56 45 58 44 63 C43 65 41 66 39 66 Z" fill={color} fillOpacity="0.24" />
+          <path d="M54 61 C57 55 64 56 64 60 C64 63 60 65 58 63" />
+        </g>
+      );
+    case 'disney-schloss':
+      return (
+        <g fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M26 42 Q50 22 74 38" strokeDasharray="3 2.5" strokeWidth="1.5" />
+          <rect x="34" y="52" width="32" height="19" fill={color} fillOpacity="0.18" />
+          <rect x="45" y="38" width="10" height="33" fill={color} fillOpacity="0.24" />
+          <polygon points="50,26 44,38 56,38" fill={color} fillOpacity="0.3" />
+          <polygon points="37,42 32,52 42,52" />
+          <polygon points="63,42 58,52 68,52" />
+          <path d="M47 71 L47 62 C47 59 53 59 53 62 L53 71" />
+        </g>
+      );
     case 'herz':
     default:
       return (

@@ -93,6 +93,44 @@
   letter-spacing: 0.015em;
 }
 
+.font-disney {
+  font-family: 'Berkshire Swash', 'Cormorant Garamond', Georgia, cursive;
+  letter-spacing: 0.015em;
+}
+
+.font-comic-head {
+  font-family: 'Bangers', 'Comic Neue', cursive;
+  letter-spacing: 0.06em;
+}
+
+.font-comic-body {
+  font-family: 'Comic Neue', 'Plus Jakarta Sans', cursive;
+}
+
+.font-harley-head {
+  font-family: 'Rye', 'Oswald', Georgia, serif;
+  letter-spacing: 0.03em;
+}
+
+.font-harley-body {
+  font-family: 'Oswald', 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.02em;
+}
+
+.font-hdr-head {
+  font-family: 'Uncial Antiqua', 'Cinzel', Georgia, serif;
+  letter-spacing: 0.025em;
+}
+
+.font-hdr-body {
+  font-family: 'Cinzel', 'Cormorant Garamond', Georgia, serif;
+  letter-spacing: 0.02em;
+}
+
+.font-anime {
+  font-family: 'M PLUS Rounded 1c', 'Plus Jakarta Sans', sans-serif;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

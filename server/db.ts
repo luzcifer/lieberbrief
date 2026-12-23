@@ -4,6 +4,9 @@ import mysql, { type Pool, type ResultSetHeader, type RowDataPacket } from 'mysq
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import path from 'path';
 import type {
+  BackupScheduleConfig,
+  BackupScheduleMode,
+  BackupSnapshotInfo,
   DatabaseStatusInfo,
   LetterDesign,
   LetterRecord,
@@ -18,17 +21,71 @@ import type {
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+export const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
+export const SQLITE_DB_PATH = path.resolve(DATA_DIR, 'liebespost.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(BACKUPS_DIR, { recursive: true });
 
 // Always keep local SQLite database open as automatic backup & zero-downtime fallback
-const sqliteDb = new DatabaseSync(path.resolve(DATA_DIR, 'liebespost.db'));
+const sqliteDb = new DatabaseSync(SQLITE_DB_PATH);
 sqliteDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
 let mariaPool: Pool | null = null;
 let activeBackend: 'mariadb' | 'sqlite' = 'sqlite';
 let mariaLastError: string | null = null;
+let lastFailoverAt: string | null = null;
+let failoverCount = 0;
+let reconnectInFlight = false;
+
+const CONNECTION_ERROR_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EPIPE',
+  'PROTOCOL_CONNECTION_LOST',
+  'PROTOCOL_ENQUEUE_AFTER_FATAL_ERROR',
+  'PROTOCOL_ENQUEUE_AFTER_QUIT',
+  'ER_SERVER_SHUTDOWN',
+  'ER_ACCESS_DENIED_ERROR',
+  'CR_CONNECTION_ERROR',
+  'CR_SERVER_GONE_ERROR',
+  'CR_SERVER_LOST',
+]);
+
+function isMariaConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; errno?: number; message?: string; fatal?: boolean };
+  if (e.code && CONNECTION_ERROR_CODES.has(e.code)) return true;
+  if (e.fatal === true) return true;
+  const msg = String(e.message || '');
+  return /connect|timeout|timed out|lost connection|closed|not connected|server has gone away|broken pipe/i.test(
+    msg
+  );
+}
+
+function triggerMariaFailover(err: unknown): void {
+  const message =
+    err instanceof Error ? err.message : 'MariaDB-Verbindung unterbrochen';
+  if (activeBackend === 'mariadb') {
+    failoverCount += 1;
+    lastFailoverAt = new Date().toISOString();
+    console.warn(
+      `MariaDB im laufenden Betrieb nicht erreichbar (${message}) – automatisch auf SQLite umgeschaltet.`
+    );
+  }
+  const oldPool = mariaPool;
+  mariaPool = null;
+  activeBackend = 'sqlite';
+  mariaLastError = message;
+  if (oldPool) {
+    void oldPool.end().catch(() => {});
+  }
+}
 
 function initSqliteSchema(): void {
   sqliteDb.exec(`
@@ -49,6 +106,14 @@ function initSqliteSchema(): void {
       totp_last_step INTEGER,
       default_postmark_city TEXT NOT NULL DEFAULT 'Wien',
       preferred_theme TEXT NOT NULL DEFAULT 'atelier',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS user_recovery_codes (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      used_at TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -117,7 +182,7 @@ function initSqliteSchema(): void {
     );
   `);
 
-  // Safe schema upgrades for existing single-user SQLite databases
+  // Safe schema upgrades for existing SQLite databases (never drops data)
   const ensureColumn = (table: string, column: string, definition: string) => {
     const cols = sqliteDb
       .prepare(`PRAGMA table_info(${table})`)
@@ -152,6 +217,14 @@ async function initMariaDbSchema(pool: Pool): Promise<void> {
       default_postmark_city VARCHAR(80) NOT NULL DEFAULT 'Wien',
       preferred_theme VARCHAR(32) NOT NULL DEFAULT 'atelier',
       created_at VARCHAR(40) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS user_recovery_codes (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NOT NULL,
+      code_hash VARCHAR(255) NOT NULL,
+      used_at VARCHAR(40) NULL,
+      created_at VARCHAR(40) NOT NULL,
+      INDEX idx_recovery_user (user_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
     `CREATE TABLE IF NOT EXISTS sessions (
       token VARCHAR(128) PRIMARY KEY,
@@ -228,13 +301,15 @@ async function initMariaDbSchema(pool: Pool): Promise<void> {
 
 initSqliteSchema();
 
-export async function initDatabase(): Promise<void> {
+async function connectMariaDbInternal(isBoot: boolean): Promise<boolean> {
   const host = process.env.MARIADB_HOST?.trim();
   if (!host) {
     activeBackend = 'sqlite';
     mariaLastError = null;
-    console.log('Datenbank: SQLite aktiv (keine MARIADB_HOST gesetzt).');
-    return;
+    if (isBoot) {
+      console.log('Datenbank: SQLite aktiv (keine MARIADB_HOST gesetzt).');
+    }
+    return false;
   }
 
   const port = Number(process.env.MARIADB_PORT || '3306');
@@ -242,8 +317,9 @@ export async function initDatabase(): Promise<void> {
   const password = process.env.MARIADB_PASSWORD || '';
   const database = process.env.MARIADB_DATABASE?.trim() || 'liebespost';
 
+  let candidatePool: Pool | null = null;
   try {
-    const pool = mysql.createPool({
+    candidatePool = mysql.createPool({
       host,
       port: Number.isFinite(port) ? port : 3306,
       user,
@@ -251,31 +327,186 @@ export async function initDatabase(): Promise<void> {
       database,
       waitForConnections: true,
       connectionLimit: 10,
-      connectTimeout: 8000,
+      connectTimeout: 5000,
+      enableKeepAlive: true,
       charset: 'utf8mb4',
     });
 
-    await pool.query('SELECT 1');
-    await initMariaDbSchema(pool);
-    mariaPool = pool;
+    await candidatePool.query('SELECT 1');
+    await initMariaDbSchema(candidatePool);
+
+    const oldPool = mariaPool;
+    mariaPool = candidatePool;
     activeBackend = 'mariadb';
     mariaLastError = null;
+    if (oldPool && oldPool !== candidatePool) {
+      void oldPool.end().catch(() => {});
+    }
+
     console.log(
-      `Datenbank: MariaDB (${host}:${port}/${database}) aktiv + automatisches SQLite-Backup.`
+      isBoot
+        ? `Datenbank: MariaDB (${host}:${port}/${database}) aktiv + automatisches SQLite-Backup.`
+        : `MariaDB (${host}:${port}/${database}) wieder erreichbar – automatisch zurückverbunden.`
     );
-    // Sync current MariaDB state into local SQLite backup on boot
-    void syncMariaDbToSqliteBackup().catch((err) => {
-      console.warn('Initiales SQLite-Backup aus MariaDB übersprungen:', err);
-    });
+
+    if (isBoot) {
+      void syncMariaDbToSqliteBackup().catch((err) => {
+        console.warn('Initiales SQLite-Backup aus MariaDB übersprungen:', err);
+      });
+    }
+    return true;
   } catch (err) {
+    if (candidatePool) {
+      void candidatePool.end().catch(() => {});
+    }
     mariaPool = null;
     activeBackend = 'sqlite';
     mariaLastError =
       err instanceof Error ? err.message : 'Verbindung zu MariaDB fehlgeschlagen';
-    console.warn(
-      `MariaDB nicht erreichbar (${mariaLastError}) – automatischer Fallback auf lokales SQLite-Backup aktiv.`
-    );
+    if (isBoot) {
+      console.warn(
+        `MariaDB nicht erreichbar (${mariaLastError}) – automatischer Fallback auf lokales SQLite-Backup aktiv.`
+      );
+    }
+    return false;
   }
+}
+
+export async function initDatabase(): Promise<void> {
+  await connectMariaDbInternal(true);
+}
+
+export async function probeMariaDbHealth(): Promise<void> {
+  const host = process.env.MARIADB_HOST?.trim();
+  if (!host) return;
+
+  if (activeBackend === 'mariadb' && mariaPool) {
+    try {
+      await mariaPool.query('SELECT 1');
+    } catch (err) {
+      triggerMariaFailover(err);
+    }
+    return;
+  }
+
+  if (reconnectInFlight) return;
+  reconnectInFlight = true;
+  try {
+    await connectMariaDbInternal(false);
+  } finally {
+    reconnectInFlight = false;
+  }
+}
+
+export function listBackupSnapshots(): BackupSnapshotInfo[] {
+  try {
+    const entries = fs.readdirSync(BACKUPS_DIR, { withFileTypes: true });
+    const items: BackupSnapshotInfo[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !/^liebespost-backup-[0-9_-]+\.db$/.test(entry.name)) {
+        continue;
+      }
+      const fullPath = path.resolve(BACKUPS_DIR, entry.name);
+      if (!fullPath.startsWith(BACKUPS_DIR + path.sep)) continue;
+      const stat = fs.statSync(fullPath);
+      items.push({
+        filename: entry.name,
+        sizeBytes: stat.size,
+        createdAt: stat.mtime.toISOString(),
+      });
+    }
+    items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return items;
+  } catch {
+    return [];
+  }
+}
+
+export function resolveBackupDownloadPath(requestedFilename?: string): {
+  filePath: string;
+  downloadName: string;
+} | null {
+  if (!requestedFilename || requestedFilename === 'latest') {
+    try {
+      sqliteDb.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // ignore checkpoint warnings
+    }
+    return {
+      filePath: SQLITE_DB_PATH,
+      downloadName: `liebespost-sqlite-${new Date().toISOString().slice(0, 10)}.db`,
+    };
+  }
+
+  if (!/^liebespost-backup-[0-9_-]+\.db$/.test(requestedFilename)) {
+    return null;
+  }
+  const resolved = path.resolve(BACKUPS_DIR, requestedFilename);
+  if (!resolved.startsWith(BACKUPS_DIR + path.sep) || !fs.existsSync(resolved)) {
+    return null;
+  }
+  return { filePath: resolved, downloadName: requestedFilename };
+}
+
+function getSqliteSettingSync(key: string): string | null {
+  try {
+    const row = sqliteDb
+      .prepare('SELECT value FROM settings WHERE key = ?')
+      .get(key) as { value?: string } | undefined;
+    return typeof row?.value === 'string' ? row.value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function getBackupScheduleConfigSync(): BackupScheduleConfig {
+  const enabled = getSqliteSettingSync('backup_schedule_enabled') === 'true';
+  const rawMode = getSqliteSettingSync('backup_schedule_mode') || 'daily';
+  const mode: BackupScheduleMode =
+    rawMode === '6h' || rawMode === '12h' || rawMode === 'weekly' ? rawMode : 'daily';
+  const rawTime = getSqliteSettingSync('backup_schedule_time') || '03:00';
+  const time = /^\d{2}:\d{2}$/.test(rawTime) ? rawTime : '03:00';
+  const keepRaw = Number(getSqliteSettingSync('backup_keep_snapshots') || '7');
+  const keepSnapshots = Number.isFinite(keepRaw)
+    ? Math.max(1, Math.min(30, Math.round(keepRaw)))
+    : 7;
+  const lastRunAt = getSqliteSettingSync('backup_last_run_at');
+  const rawStatus = getSqliteSettingSync('backup_last_status') || 'never';
+  const lastStatus: BackupScheduleConfig['lastStatus'] =
+    rawStatus === 'ok' || rawStatus === 'error' ? rawStatus : 'never';
+  const lastError = getSqliteSettingSync('backup_last_error');
+
+  return {
+    enabled,
+    mode,
+    time,
+    keepSnapshots,
+    lastRunAt,
+    lastStatus,
+    lastError,
+  };
+}
+
+export async function saveBackupScheduleConfig(patch: {
+  enabled?: boolean;
+  mode?: BackupScheduleMode;
+  time?: string;
+  keepSnapshots?: number;
+}): Promise<BackupScheduleConfig> {
+  if (typeof patch.enabled === 'boolean') {
+    await setSetting('backup_schedule_enabled', patch.enabled ? 'true' : 'false');
+  }
+  if (patch.mode && ['daily', '6h', '12h', 'weekly'].includes(patch.mode)) {
+    await setSetting('backup_schedule_mode', patch.mode);
+  }
+  if (typeof patch.time === 'string' && /^\d{2}:\d{2}$/.test(patch.time.trim())) {
+    await setSetting('backup_schedule_time', patch.time.trim());
+  }
+  if (typeof patch.keepSnapshots === 'number' && Number.isFinite(patch.keepSnapshots)) {
+    const clamped = Math.max(1, Math.min(30, Math.round(patch.keepSnapshots)));
+    await setSetting('backup_keep_snapshots', String(clamped));
+  }
+  return getBackupScheduleConfigSync();
 }
 
 export function getDatabaseStatus(): DatabaseStatusInfo {
@@ -288,6 +519,10 @@ export function getDatabaseStatus(): DatabaseStatusInfo {
     mariadbDatabase: database,
     sqliteBackupActive: true,
     lastError: mariaLastError,
+    lastFailoverAt,
+    failoverCount,
+    backupSchedule: getBackupScheduleConfigSync(),
+    snapshots: listBackupSnapshots(),
   };
 }
 
@@ -302,8 +537,16 @@ export async function dbAll<T>(
   params: SQLInputValue[] = []
 ): Promise<T[]> {
   if (activeBackend === 'mariadb' && mariaPool) {
-    const [rows] = await mariaPool.execute<RowDataPacket[]>(sql, params);
-    return rows as unknown as T[];
+    try {
+      const [rows] = await mariaPool.execute<RowDataPacket[]>(sql, params);
+      return rows as unknown as T[];
+    } catch (err) {
+      if (isMariaConnectionError(err)) {
+        triggerMariaFailover(err);
+      } else {
+        throw err;
+      }
+    }
   }
   return sqliteDb
     .prepare(toSqliteSql(sql))
@@ -326,14 +569,22 @@ export async function dbExec(
   const sqliteSql = sqliteSqlOverride || toSqliteSql(mariaSql);
 
   if (activeBackend === 'mariadb' && mariaPool) {
-    const [result] = await mariaPool.execute<ResultSetHeader>(mariaSql, params);
-    // Mirror write to local SQLite backup (best effort so MariaDB remains authoritative)
     try {
-      sqliteDb.prepare(sqliteSql).run(...params);
-    } catch (backupErr) {
-      console.warn('SQLite-Backup-Spiegelung Hinweis:', backupErr);
+      const [result] = await mariaPool.execute<ResultSetHeader>(mariaSql, params);
+      // Mirror write to local SQLite backup (best effort so MariaDB remains authoritative)
+      try {
+        sqliteDb.prepare(sqliteSql).run(...params);
+      } catch (backupErr) {
+        console.warn('SQLite-Backup-Spiegelung Hinweis:', backupErr);
+      }
+      return { changes: Number(result.affectedRows || 0) };
+    } catch (err) {
+      if (isMariaConnectionError(err)) {
+        triggerMariaFailover(err);
+      } else {
+        throw err;
+      }
     }
-    return { changes: Number(result.affectedRows || 0) };
   }
 
   const res = sqliteDb.prepare(sqliteSql).run(...params);
@@ -360,19 +611,37 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
     };
   }
 
-  const [settingsRows] = await mariaPool.query<RowDataPacket[]>(
-    'SELECT `key`, `value` FROM settings'
-  );
-  const [userRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM users');
-  const [letterRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM letters');
-  const [photoRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM photos');
-  const [notifRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM notifications');
-  const [replyRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM replies');
+  let settingsRows: RowDataPacket[] = [];
+  let userRows: RowDataPacket[] = [];
+  let recoveryRows: RowDataPacket[] = [];
+  let letterRows: RowDataPacket[] = [];
+  let photoRows: RowDataPacket[] = [];
+  let notifRows: RowDataPacket[] = [];
+  let replyRows: RowDataPacket[] = [];
+
+  try {
+    [settingsRows] = await mariaPool.query<RowDataPacket[]>(
+      'SELECT `key`, `value` FROM settings'
+    );
+    [userRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM users');
+    [recoveryRows] = await mariaPool.query<RowDataPacket[]>(
+      'SELECT * FROM user_recovery_codes'
+    );
+    [letterRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM letters');
+    [photoRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM photos');
+    [notifRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM notifications');
+    [replyRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM replies');
+  } catch (err) {
+    if (isMariaConnectionError(err)) {
+      triggerMariaFailover(err);
+    }
+    throw err;
+  }
 
   sqliteDb.exec('PRAGMA foreign_keys = OFF; BEGIN TRANSACTION;');
   try {
     sqliteDb.exec(
-      'DELETE FROM replies; DELETE FROM notifications; DELETE FROM photos; DELETE FROM letters; DELETE FROM users; DELETE FROM settings;'
+      'DELETE FROM replies; DELETE FROM notifications; DELETE FROM photos; DELETE FROM letters; DELETE FROM user_recovery_codes; DELETE FROM users; DELETE FROM settings;'
     );
 
     const insSetting = sqliteDb.prepare(
@@ -403,6 +672,14 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
         u.preferred_theme || 'atelier',
         u.created_at
       );
+    }
+
+    const insRecovery = sqliteDb.prepare(
+      `INSERT OR REPLACE INTO user_recovery_codes (id, user_id, code_hash, used_at, created_at)
+       VALUES (?, ?, ?, ?, ?)`
+    );
+    for (const rc of recoveryRows) {
+      insRecovery.run(rc.id, rc.user_id, rc.code_hash, rc.used_at ?? null, rc.created_at);
     }
 
     const insLetter = sqliteDb.prepare(
@@ -498,6 +775,112 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
   };
 }
 
+export async function createSqliteBackupSnapshot(): Promise<{
+  synced: boolean;
+  counts: { users: number; letters: number; photos: number; replies: number };
+  snapshot: BackupSnapshotInfo;
+}> {
+  const now = new Date();
+  try {
+    const syncRes = await syncMariaDbToSqliteBackup();
+    try {
+      sqliteDb.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    } catch {
+      // non-fatal checkpoint notice
+    }
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+    const filename = `liebespost-backup-${stamp}.db`;
+    const destPath = path.resolve(BACKUPS_DIR, filename);
+    if (!destPath.startsWith(BACKUPS_DIR + path.sep)) {
+      throw new Error('Ungültiger Backup-Pfad.');
+    }
+
+    fs.copyFileSync(SQLITE_DB_PATH, destPath);
+    const stat = fs.statSync(destPath);
+
+    // Prune older snapshots beyond configured retention limit
+    const cfg = getBackupScheduleConfigSync();
+    const allSnapshots = listBackupSnapshots();
+    if (allSnapshots.length > cfg.keepSnapshots) {
+      for (const old of allSnapshots.slice(cfg.keepSnapshots)) {
+        const oldPath = path.resolve(BACKUPS_DIR, old.filename);
+        if (oldPath.startsWith(BACKUPS_DIR + path.sep)) {
+          fs.unlink(oldPath, () => {});
+        }
+      }
+    }
+
+    await setSetting('backup_last_run_at', now.toISOString());
+    await setSetting('backup_last_status', 'ok');
+    await deleteSetting('backup_last_error');
+
+    return {
+      synced: syncRes.synced,
+      counts: syncRes.counts,
+      snapshot: {
+        filename,
+        sizeBytes: stat.size,
+        createdAt: now.toISOString(),
+      },
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Backup fehlgeschlagen';
+    await setSetting('backup_last_run_at', now.toISOString()).catch(() => {});
+    await setSetting('backup_last_status', 'error').catch(() => {});
+    await setSetting('backup_last_error', msg).catch(() => {});
+    throw err;
+  }
+}
+
+export async function runScheduledBackupIfDue(): Promise<void> {
+  const cfg = getBackupScheduleConfigSync();
+  if (!cfg.enabled) return;
+
+  const now = new Date();
+  const lastRun = cfg.lastRunAt ? new Date(cfg.lastRunAt) : null;
+  const elapsedMs = lastRun && !Number.isNaN(lastRun.getTime())
+    ? now.getTime() - lastRun.getTime()
+    : Number.POSITIVE_INFINITY;
+
+  let isDue = false;
+
+  if (cfg.mode === '6h') {
+    isDue = elapsedMs >= 6 * 60 * 60 * 1000;
+  } else if (cfg.mode === '12h') {
+    isDue = elapsedMs >= 12 * 60 * 60 * 1000;
+  } else {
+    const [targetHour, targetMin] = cfg.time.split(':').map(Number);
+    const scheduledToday = new Date(now);
+    scheduledToday.setHours(
+      Number.isFinite(targetHour) ? targetHour : 3,
+      Number.isFinite(targetMin) ? targetMin : 0,
+      0,
+      0
+    );
+
+    if (now.getTime() >= scheduledToday.getTime()) {
+      if (cfg.mode === 'daily') {
+        isDue = !lastRun || lastRun.getTime() < scheduledToday.getTime();
+      } else if (cfg.mode === 'weekly') {
+        isDue = !lastRun || elapsedMs >= 7 * 24 * 60 * 60 * 1000;
+      }
+    }
+  }
+
+  if (!isDue) return;
+
+  try {
+    const res = await createSqliteBackupSnapshot();
+    console.log(
+      `Geplantes SQLite-Backup erfolgreich erstellt: ${res.snapshot.filename} (${res.counts.letters} Briefe).`
+    );
+  } catch (err) {
+    console.error('Geplantes SQLite-Backup fehlgeschlagen:', err);
+  }
+}
+
 export const DEFAULT_DESIGN: LetterDesign = {
   themeId: 'atelier',
   paperId: 'buetten-creme',
@@ -509,6 +892,7 @@ export const DEFAULT_DESIGN: LetterDesign = {
   sealMotifId: 'herz',
   sealInitials: 'L&D',
   fontStyle: 'serif',
+  closingText: 'In Liebe & Leidenschaft,',
   stickers: [],
   envelopeStickers: [],
   photoIds: [],
@@ -529,6 +913,74 @@ export function verifySecret(secret: string, storedHash: string): boolean {
   const derivedBuf = crypto.scryptSync(secret, salt, 64);
   if (keyBuf.length !== derivedBuf.length) return false;
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
+}
+
+const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function generateRecoveryCodesPlaintext(count = 8): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const bytes = crypto.randomBytes(8);
+    let raw = '';
+    for (let j = 0; j < 8; j += 1) {
+      raw += RECOVERY_ALPHABET[bytes[j] % RECOVERY_ALPHABET.length];
+    }
+    codes.push(`${raw.slice(0, 4)}-${raw.slice(4, 8)}`);
+  }
+  return codes;
+}
+
+export function normalizeRecoveryCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+export async function replaceUserRecoveryCodes(
+  userId: string,
+  plainCodes: string[]
+): Promise<void> {
+  await dbExec('DELETE FROM user_recovery_codes WHERE user_id = ?', [userId]);
+  const createdAt = new Date().toISOString();
+  for (const code of plainCodes) {
+    const normalized = normalizeRecoveryCode(code);
+    const id = crypto.randomUUID();
+    const codeHash = hashSecret(normalized);
+    await dbExec(
+      'INSERT INTO user_recovery_codes (id, user_id, code_hash, used_at, created_at) VALUES (?, ?, ?, NULL, ?)',
+      [id, userId, codeHash, createdAt]
+    );
+  }
+}
+
+export async function consumeUserRecoveryCode(
+  userId: string,
+  rawCode: string
+): Promise<boolean> {
+  const normalized = normalizeRecoveryCode(rawCode);
+  if (normalized.length < 6) return false;
+
+  const rows = await dbAll<{ id: string; code_hash: string }>(
+    'SELECT id, code_hash FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL',
+    [userId]
+  );
+
+  for (const row of rows) {
+    if (verifySecret(normalized, row.code_hash)) {
+      await dbExec(
+        'UPDATE user_recovery_codes SET used_at = ? WHERE id = ? AND used_at IS NULL',
+        [new Date().toISOString(), row.id]
+      );
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function countRemainingRecoveryCodes(userId: string): Promise<number> {
+  const row = await dbGet<{ cnt: number }>(
+    'SELECT COUNT(*) AS cnt FROM user_recovery_codes WHERE user_id = ? AND used_at IS NULL',
+    [userId]
+  );
+  return Number(row?.cnt || 0);
 }
 
 export async function getSetting(key: string): Promise<string | null> {
@@ -837,6 +1289,10 @@ export function parseDesign(jsonStr: string): LetterDesign {
     return {
       ...DEFAULT_DESIGN,
       ...parsed,
+      closingText:
+        typeof parsed?.closingText === 'string'
+          ? parsed.closingText
+          : DEFAULT_DESIGN.closingText,
       stickers: Array.isArray(parsed?.stickers) ? parsed.stickers : [],
       envelopeStickers: Array.isArray(parsed?.envelopeStickers)
         ? parsed.envelopeStickers
