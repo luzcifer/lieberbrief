@@ -180,6 +180,18 @@ function initSqliteSchema(): void {
       created_at TEXT NOT NULL,
       FOREIGN KEY (letter_id) REFERENCES letters(id) ON DELETE CASCADE
     );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id TEXT PRIMARY KEY,
+      action TEXT NOT NULL,
+      actor_id TEXT NOT NULL DEFAULT '',
+      actor_username TEXT NOT NULL DEFAULT '',
+      target_user_id TEXT NOT NULL DEFAULT '',
+      target_username TEXT NOT NULL DEFAULT '',
+      details TEXT NOT NULL DEFAULT '',
+      ip TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe schema upgrades for existing SQLite databases (never drops data)
@@ -196,6 +208,7 @@ function initSqliteSchema(): void {
   ensureColumn('letters', 'user_id', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('photos', 'user_id', "TEXT NOT NULL DEFAULT ''");
   ensureColumn('notifications', 'user_id', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn('users', 'last_login_at', 'TEXT NULL');
 }
 
 async function initMariaDbSchema(pool: Pool): Promise<void> {
@@ -292,10 +305,34 @@ async function initMariaDbSchema(pool: Pool): Promise<void> {
       INDEX idx_replies_letter (letter_id),
       CONSTRAINT fk_replies_letter FOREIGN KEY (letter_id) REFERENCES letters(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS audit_logs (
+      id VARCHAR(64) PRIMARY KEY,
+      action VARCHAR(64) NOT NULL,
+      actor_id VARCHAR(64) NOT NULL DEFAULT '',
+      actor_username VARCHAR(80) NOT NULL DEFAULT '',
+      target_user_id VARCHAR(64) NOT NULL DEFAULT '',
+      target_username VARCHAR(80) NOT NULL DEFAULT '',
+      details TEXT NOT NULL,
+      ip VARCHAR(80) NOT NULL DEFAULT '',
+      created_at VARCHAR(40) NOT NULL,
+      INDEX idx_audit_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   ];
 
   for (const sql of statements) {
     await pool.execute(sql);
+  }
+
+  // Safe column migration for existing MariaDB users tables (never drops data)
+  try {
+    await pool.execute(
+      'ALTER TABLE users ADD COLUMN last_login_at VARCHAR(40) NULL'
+    );
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== 'ER_DUP_FIELDNAME') {
+      throw err;
+    }
   }
 }
 
@@ -1087,6 +1124,7 @@ export interface RawUserRow {
   default_postmark_city: string;
   preferred_theme: string;
   created_at: string;
+  last_login_at?: string | null;
 }
 
 export function mapUserRow(row: RawUserRow): UserProfile {
@@ -1104,7 +1142,123 @@ export function mapUserRow(row: RawUserRow): UserProfile {
     defaultPostmarkCity: row.default_postmark_city || 'Wien',
     preferredTheme: theme,
     createdAt: row.created_at,
+    lastLoginAt: row.last_login_at || null,
   };
+}
+
+export async function recordUserLogin(userId: string): Promise<void> {
+  await dbExec('UPDATE users SET last_login_at = ? WHERE id = ?', [
+    new Date().toISOString(),
+    userId,
+  ]);
+}
+
+export async function updateUserRole(
+  userId: string,
+  role: UserRole
+): Promise<void> {
+  await dbExec('UPDATE users SET role = ? WHERE id = ?', [role, userId]);
+}
+
+export async function updateUserPassword(
+  userId: string,
+  passwordHash: string
+): Promise<void> {
+  await dbExec('UPDATE users SET password_hash = ? WHERE id = ?', [
+    passwordHash,
+    userId,
+  ]);
+}
+
+export async function deleteUserSessions(userId: string): Promise<void> {
+  await dbExec('DELETE FROM sessions WHERE user_id = ?', [userId]);
+}
+
+export async function deleteUserAccount(userId: string): Promise<string[]> {
+  const photoRows = await dbAll<{ filename: string }>(
+    'SELECT filename FROM photos WHERE user_id = ?',
+    [userId]
+  );
+  await dbExec('DELETE FROM sessions WHERE user_id = ?', [userId]);
+  await dbExec('DELETE FROM user_recovery_codes WHERE user_id = ?', [userId]);
+  await dbExec('DELETE FROM notifications WHERE user_id = ?', [userId]);
+  await dbExec(
+    'DELETE FROM replies WHERE letter_id IN (SELECT id FROM letters WHERE user_id = ?)',
+    [userId]
+  );
+  await dbExec('DELETE FROM letters WHERE user_id = ?', [userId]);
+  await dbExec('DELETE FROM photos WHERE user_id = ?', [userId]);
+  await dbExec('DELETE FROM users WHERE id = ?', [userId]);
+  return photoRows.map((p) => p.filename);
+}
+
+export interface AuditLogRow {
+  id: string;
+  action: string;
+  actor_id: string;
+  actor_username: string;
+  target_user_id: string;
+  target_username: string;
+  details: string;
+  ip: string;
+  created_at: string;
+}
+
+export async function recordAuditLog(params: {
+  action: string;
+  actorId?: string;
+  actorUsername?: string;
+  targetUserId?: string;
+  targetUsername?: string;
+  details?: string;
+  ip?: string;
+}): Promise<void> {
+  try {
+    await dbExec(
+      `INSERT INTO audit_logs (
+        id, action, actor_id, actor_username, target_user_id, target_username, details, ip, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        crypto.randomUUID(),
+        params.action.slice(0, 64),
+        (params.actorId || '').slice(0, 64),
+        (params.actorUsername || '').slice(0, 80),
+        (params.targetUserId || '').slice(0, 64),
+        (params.targetUsername || '').slice(0, 80),
+        (params.details || '').slice(0, 500),
+        (params.ip || '').slice(0, 80),
+        new Date().toISOString(),
+      ]
+    );
+  } catch (err) {
+    console.warn('Audit-Log konnte nicht geschrieben werden:', err);
+  }
+}
+
+export async function listAuditLogs(limit = 50): Promise<
+  Array<{
+    id: string;
+    action: string;
+    actorUsername: string;
+    targetUsername: string;
+    details: string;
+    ip: string;
+    createdAt: string;
+  }>
+> {
+  const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const rows = await dbAll<AuditLogRow>(
+    `SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ${safeLimit}`
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    action: r.action,
+    actorUsername: r.actor_username,
+    targetUsername: r.target_username,
+    details: r.details,
+    ip: r.ip,
+    createdAt: r.created_at,
+  }));
 }
 
 export async function countUsers(): Promise<number> {

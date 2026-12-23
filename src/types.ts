@@ -27,6 +27,17 @@ export interface UserProfile {
   defaultPostmarkCity: string;
   preferredTheme: ThemeId;
   createdAt: string;
+  lastLoginAt?: string | null;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  action: string;
+  actorUsername: string;
+  targetUsername: string;
+  details: string;
+  ip: string;
+  createdAt: string;
 }
 
 export type BackupScheduleMode = 'daily' | '6h' | '12h' | 'weekly';
@@ -208,7 +219,9 @@ export interface AppSettingsResponse {
     role: UserRole;
     totpEnabled: boolean;
     createdAt: string;
+    lastLoginAt?: string | null;
   }>;
+  auditLogs?: AuditLogEntry[];
 }
 
 export interface AuthStatusResponse {

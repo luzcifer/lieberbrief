@@ -316,6 +316,57 @@ export function buildRecoveryCodesEmailHtml(params: {
 </html>`;
 }
 
+export function buildPasswordResetEmailHtml(params: {
+  displayName: string;
+  username: string;
+  tempPassword: string;
+  adminName: string;
+  mailboxUrl: string;
+}): string {
+  const name = escapeHtml(params.displayName || params.username);
+  const username = escapeHtml(params.username);
+  const tempPassword = escapeHtml(params.tempPassword);
+  const adminName = escapeHtml(params.adminName || 'Familien-Admin');
+  const mailboxUrl = escapeHtml(params.mailboxUrl);
+  const gmailNotice = escapeHtml(getGmailSenderNotice());
+
+  return `<!doctype html>
+<html lang="de">
+  <head><meta charset="utf-8" /></head>
+  <body style="margin:0;padding:32px 16px;background-color:#faf6f0;font-family:Georgia,'Times New Roman',serif;color:#241a18;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;margin:0 auto;background-color:#fffdf9;border:1px solid #e4d8c8;border-radius:12px;overflow:hidden;">
+      <tr>
+        <td style="padding:30px 32px;text-align:center;">
+          <div style="font-size:12px;letter-spacing:0.16em;color:#8c6a4a;text-transform:uppercase;font-family:Arial,sans-serif;">
+            Liebespost · Passwort zurückgesetzt
+          </div>
+          <h2 style="margin:14px 0 8px;font-size:24px;font-weight:500;color:#241a18;">
+            Neues Passwort für @${username}
+          </h2>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#5a4943;font-family:Arial,sans-serif;">
+            Hallo ${name}, ${adminName} hat dein Passwort für Liebespost zurückgesetzt. Alle bisherigen Sitzungen wurden aus Sicherheitsgründen beendet.
+          </p>
+          <div style="margin:0 auto 18px;padding:14px 18px;background-color:#f9f3eb;border:1px solid #e4d8c8;border-radius:8px;font-family:'Courier New',monospace;font-size:16px;font-weight:700;color:#241a18;letter-spacing:0.06em;">
+            ${tempPassword}
+          </div>
+          <p style="margin:0 0 22px;font-size:12px;line-height:1.55;color:#7a655c;font-family:Arial,sans-serif;">
+            Bitte melde dich mit diesem temporären Passwort und deinem 2FA-Code an.
+          </p>
+          <a href="${mailboxUrl}" style="display:inline-block;padding:12px 24px;background-color:#7a1f30;color:#fffaf4;text-decoration:none;border-radius:8px;font-family:Arial,sans-serif;font-size:13px;font-weight:600;">
+            Zu Liebespost
+          </a>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding:14px 28px;background-color:#f6efe6;text-align:center;font-family:Arial,sans-serif;font-size:11px;color:#8e7a70;">
+          ${gmailNotice}
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 export async function sendMail(params: {
   to: string;
   subject: string;

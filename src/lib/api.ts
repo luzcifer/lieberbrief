@@ -1,5 +1,6 @@
 import type {
   AppSettingsResponse,
+  AuditLogEntry,
   AuthStatusResponse,
   BackupScheduleMode,
   BackupSnapshotInfo,
@@ -204,6 +205,33 @@ export const api = {
     ),
 
   getSettings: () => requestJson<AppSettingsResponse>('/api/settings'),
+  adminResetUserPassword: (userId: string, newPassword?: string) =>
+    requestJson<{
+      ok: boolean;
+      tempPassword: string;
+      emailed: boolean;
+      emailTarget: string;
+      emailError?: string | null;
+      settings: AppSettingsResponse;
+    }>(`/api/admin/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify(newPassword ? { newPassword } : {}),
+    }),
+  adminUpdateUserRole: (userId: string, role: 'admin' | 'member') =>
+    requestJson<{ ok: boolean; settings: AppSettingsResponse }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/role`,
+      {
+        method: 'PUT',
+        body: JSON.stringify({ role }),
+      }
+    ),
+  adminDeleteUser: (userId: string) =>
+    requestJson<{ ok: boolean; settings: AppSettingsResponse }>(
+      `/api/admin/users/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    ),
+  adminGetAuditLogs: () =>
+    requestJson<{ logs: AuditLogEntry[] }>('/api/admin/audit-logs'),
   updateSettings: (payload: {
     defaultSenderName?: string;
     defaultSenderEmail?: string;

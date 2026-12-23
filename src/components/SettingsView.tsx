@@ -10,6 +10,8 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Trash2,
+  UserCog,
   Users,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -109,6 +111,14 @@ export function SettingsView({
   const [testingMail, setTestingMail] = useState(false);
   const [syncingBackup, setSyncingBackup] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState<string | null>(null);
+  const [adminBusyUserId, setAdminBusyUserId] = useState<string | null>(null);
+  const [resetResult, setResetResult] = useState<{
+    username: string;
+    tempPassword: string;
+    emailed: boolean;
+    emailTarget: string;
+    emailError?: string | null;
+  } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -811,33 +821,276 @@ export function SettingsView({
                     <th className="py-2 pr-4 font-medium">Benutzername</th>
                     <th className="py-2 pr-4 font-medium">Rolle</th>
                     <th className="py-2 pr-4 font-medium">2FA</th>
-                    <th className="py-2 font-medium">Erstellt</th>
+                    <th className="py-2 pr-4 font-medium">Zuletzt eingeloggt</th>
+                    <th className="py-2 pr-4 font-medium">Erstellt</th>
+                    <th className="py-2 font-medium text-right">Aktionen</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {settings.familyMembers.map((member) => (
-                    <tr
-                      key={member.id}
-                      className="border-b last:border-b-0"
-                      style={{ borderColor: 'var(--border)' }}
-                    >
-                      <td className="py-2.5 pr-4 font-medium">{member.displayName}</td>
-                      <td className="py-2.5 pr-4" style={{ color: 'var(--ink-muted)' }}>
-                        @{member.username}
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        {member.role === 'admin' ? 'Familien-Admin' : 'Familienmitglied'}
-                      </td>
-                      <td className="py-2.5 pr-4">
-                        {member.totpEnabled ? 'Aktiv (Pflicht)' : 'Ausstehend'}
-                      </td>
-                      <td className="py-2.5 tabular-nums" style={{ color: 'var(--ink-muted)' }}>
-                        {new Date(member.createdAt).toLocaleDateString('de-DE')}
-                      </td>
-                    </tr>
-                  ))}
+                  {settings.familyMembers.map((member) => {
+                    const isSelf = member.id === settings.user.id;
+                    const adminCount = settings.familyMembers!.filter((m) => m.role === 'admin').length;
+                    const isLastAdmin = member.role === 'admin' && adminCount <= 1;
+                    const busy = adminBusyUserId === member.id;
+                    return (
+                      <tr
+                        key={member.id}
+                        className="border-b last:border-b-0"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <td className="py-2.5 pr-4 font-medium">{member.displayName}</td>
+                        <td className="py-2.5 pr-4" style={{ color: 'var(--ink-muted)' }}>
+                          @{member.username}
+                          {member.email ? <div className="text-[11px]">{member.email}</div> : null}
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          {member.role === 'admin' ? 'Familien-Admin' : 'Familienmitglied'}
+                        </td>
+                        <td className="py-2.5 pr-4">
+                          {member.totpEnabled ? 'Aktiv (Pflicht)' : 'Ausstehend'}
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {member.lastLoginAt
+                            ? new Date(member.lastLoginAt).toLocaleString('de-DE')
+                            : 'Noch nie'}
+                        </td>
+                        <td className="py-2.5 pr-4 tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {new Date(member.createdAt).toLocaleDateString('de-DE')}
+                        </td>
+                        <td className="py-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={busy || isLastAdmin}
+                              title={
+                                isLastAdmin
+                                  ? 'Letzter Admin kann nicht herabgestuft werden'
+                                  : member.role === 'admin'
+                                    ? 'Zum Mitglied herabstufen'
+                                    : 'Zum Familien-Admin ernennen'
+                              }
+                              onClick={async () => {
+                                const nextRole = member.role === 'admin' ? 'member' : 'admin';
+                                setAdminBusyUserId(member.id);
+                                try {
+                                  const res = await api.adminUpdateUserRole(member.id, nextRole);
+                                  onSettingsUpdated(res.settings);
+                                  onShowToast(
+                                    `@${member.username} ist jetzt ${
+                                      nextRole === 'admin' ? 'Familien-Admin' : 'Familienmitglied'
+                                    }.`
+                                  );
+                                } catch (err) {
+                                  onShowToast(
+                                    err instanceof Error ? err.message : 'Rolle konnte nicht geändert werden.'
+                                  );
+                                } finally {
+                                  setAdminBusyUserId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium disabled:opacity-40"
+                              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                            >
+                              <UserCog className="w-3 h-3" />
+                              {member.role === 'admin' ? 'Mitglied' : 'Admin'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              title="Temporäres Passwort setzen & per E-Mail senden"
+                              onClick={async () => {
+                                if (
+                                  !window.confirm(
+                                    `Passwort für @${member.username} wirklich zurücksetzen? Alle aktiven Sitzungen dieses Kontos werden beendet.`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                setAdminBusyUserId(member.id);
+                                try {
+                                  const res = await api.adminResetUserPassword(member.id);
+                                  onSettingsUpdated(res.settings);
+                                  setResetResult({
+                                    username: member.username,
+                                    tempPassword: res.tempPassword,
+                                    emailed: res.emailed,
+                                    emailTarget: res.emailTarget,
+                                    emailError: res.emailError,
+                                  });
+                                  onShowToast(
+                                    res.emailed
+                                      ? `Neues Passwort an ${res.emailTarget} gesendet.`
+                                      : 'Neues temporäres Passwort wurde erstellt.'
+                                  );
+                                } catch (err) {
+                                  onShowToast(
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Passwort konnte nicht zurückgesetzt werden.'
+                                  );
+                                } finally {
+                                  setAdminBusyUserId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium disabled:opacity-40"
+                              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--surface)' }}
+                            >
+                              <KeyRound className="w-3 h-3" />
+                              Passwort
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy || isSelf}
+                              title={isSelf ? 'Eigenes Admin-Konto nicht löschbar' : 'Konto endgültig löschen'}
+                              onClick={async () => {
+                                if (
+                                  !window.confirm(
+                                    `Konto @${member.username} wirklich dauerhaft löschen? Alle Briefe, Fotos und Antworten dieses Kontos werden entfernt.`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                setAdminBusyUserId(member.id);
+                                try {
+                                  const res = await api.adminDeleteUser(member.id);
+                                  onSettingsUpdated(res.settings);
+                                  onShowToast(`Konto @${member.username} wurde gelöscht.`);
+                                } catch (err) {
+                                  onShowToast(
+                                    err instanceof Error ? err.message : 'Benutzer konnte nicht gelöscht werden.'
+                                  );
+                                } finally {
+                                  setAdminBusyUserId(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium disabled:opacity-40"
+                              style={{
+                                borderColor: 'rgba(156, 31, 59, 0.35)',
+                                color: '#9c1f3b',
+                                backgroundColor: 'var(--surface)',
+                              }}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Löschen
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {resetResult && (
+            <div
+              className="rounded-lg border p-4 text-xs space-y-2"
+              style={{
+                backgroundColor: 'var(--surface)',
+                borderColor: 'var(--accent)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <strong>Neues temporäres Passwort für @{resetResult.username}</strong>
+                <button
+                  type="button"
+                  onClick={() => setResetResult(null)}
+                  className="text-[11px] underline"
+                  style={{ color: 'var(--ink-muted)' }}
+                >
+                  Schließen
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <code
+                  className="px-3 py-1.5 rounded border font-mono text-sm font-semibold"
+                  style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+                >
+                  {resetResult.tempPassword}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(resetResult.tempPassword);
+                    onShowToast('Temporäres Passwort kopiert.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-medium"
+                  style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                >
+                  <Copy className="w-3 h-3" />
+                  Kopieren
+                </button>
+              </div>
+              <p style={{ color: 'var(--ink-muted)' }}>
+                {resetResult.emailed
+                  ? `Automatische E-Mail erfolgreich an ${resetResult.emailTarget} gesendet.`
+                  : resetResult.emailTarget
+                    ? `E-Mail-Versand fehlgeschlagen (${resetResult.emailError || 'SMTP prüfen'}) – bitte gib das Passwort manuell weiter.`
+                    : 'Für dieses Konto ist keine E-Mail-Adresse hinterlegt – bitte gib das Passwort manuell weiter.'}
+              </p>
+            </div>
+          )}
+
+          {settings?.auditLogs && settings.auditLogs.length > 0 && (
+            <div className="pt-3 border-t space-y-2.5" style={{ borderColor: 'var(--border)' }}>
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h3 className="text-sm font-semibold">Login- &amp; Admin-Protokoll</h3>
+              </div>
+              <div className="overflow-x-auto max-h-64 overflow-y-auto">
+                <table className="w-full text-left text-[11px] border-collapse">
+                  <thead>
+                    <tr
+                      className="border-b"
+                      style={{ borderColor: 'var(--border)', color: 'var(--ink-muted)' }}
+                    >
+                      <th className="py-1.5 pr-3 font-medium">Zeitpunkt</th>
+                      <th className="py-1.5 pr-3 font-medium">Aktion</th>
+                      <th className="py-1.5 pr-3 font-medium">Akteur</th>
+                      <th className="py-1.5 pr-3 font-medium">Ziel</th>
+                      <th className="py-1.5 pr-3 font-medium">Details</th>
+                      <th className="py-1.5 font-medium">IP</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {settings.auditLogs.map((log) => (
+                      <tr
+                        key={log.id}
+                        className="border-b last:border-b-0"
+                        style={{ borderColor: 'var(--border)' }}
+                      >
+                        <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {new Date(log.createdAt).toLocaleString('de-DE')}
+                        </td>
+                        <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                          {log.action === 'login'
+                            ? 'Login'
+                            : log.action === 'password_reset'
+                              ? 'Passwort-Reset'
+                              : log.action === 'role_changed'
+                                ? 'Rolle geändert'
+                                : log.action === 'user_deleted'
+                                  ? 'Konto gelöscht'
+                                  : log.action}
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          {log.actorUsername ? `@${log.actorUsername}` : '—'}
+                        </td>
+                        <td className="py-1.5 pr-3">
+                          {log.targetUsername ? `@${log.targetUsername}` : '—'}
+                        </td>
+                        <td className="py-1.5 pr-3" style={{ color: 'var(--ink-muted)' }}>
+                          {log.details}
+                        </td>
+                        <td className="py-1.5 tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                          {log.ip || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </section>

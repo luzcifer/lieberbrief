@@ -19,6 +19,8 @@ import {
   dbGet,
   deleteSession,
   deleteSetting,
+  deleteUserAccount,
+  deleteUserSessions,
   enableUserTotp,
   encryptAtRest,
   findUserByUsernameOrEmail,
@@ -35,6 +37,7 @@ import {
   hashSecret,
   initDatabase,
   isRegistrationOpen,
+  listAuditLogs,
   listLettersForUser,
   listNotificationsForUser,
   listUsers,
@@ -44,13 +47,17 @@ import {
   parseDesign,
   probeMariaDbHealth,
   pruneExpiredSessions,
+  recordAuditLog,
+  recordUserLogin,
   recordUserTotpStep,
   replaceUserRecoveryCodes,
   resolveBackupDownloadPath,
   runScheduledBackupIfDue,
   saveBackupScheduleConfig,
   setSetting,
+  updateUserPassword,
   updateUserProfile,
+  updateUserRole,
   verifySecret,
   type RawPhotoRow,
   type RawUserRow,
@@ -60,6 +67,7 @@ import {
   buildLetterEmailHtml,
   buildOpenNotificationEmailHtml,
   buildPartnerReplyEmailHtml,
+  buildPasswordResetEmailHtml,
   buildRecoveryCodesEmailHtml,
   getGmailSenderNotice,
   getSmtpConfig,
@@ -856,6 +864,18 @@ app.post('/api/auth/2fa/verify', async (req, res) => {
     pending2fa.delete(challengeToken);
 
     const token = await createSession(user.id);
+    await recordUserLogin(user.id);
+    await recordAuditLog({
+      action: 'login',
+      actorId: user.id,
+      actorUsername: user.username,
+      targetUserId: user.id,
+      targetUsername: user.username,
+      details: usedRecoveryCode
+        ? 'Anmeldung mit Wiederherstellungscode'
+        : 'Anmeldung mit 2FA-Code',
+      ip: req.ip || '',
+    });
     const remainingRecoveryCodes = await countRemainingRecoveryCodes(user.id);
     res.json({
       token,
@@ -1414,8 +1434,10 @@ async function buildSettingsPayload(user: RawUserRow) {
           role: u.role,
           totpEnabled: u.totpEnabled,
           createdAt: u.createdAt,
+          lastLoginAt: u.lastLoginAt || null,
         }))
       : undefined;
+  const auditLogs = user.role === 'admin' ? await listAuditLogs(40) : undefined;
 
   return {
     user: profile,
@@ -1438,6 +1460,7 @@ async function buildSettingsPayload(user: RawUserRow) {
       hasPassword: Boolean(smtp.pass),
     },
     familyMembers,
+    auditLogs,
   };
 }
 
@@ -1449,6 +1472,203 @@ app.get('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
     res.status(500).json({ error: 'Einstellungen konnten nicht geladen werden.' });
   }
 });
+
+// ============================================================================
+// Admin-Only User Management & Audit Logs
+// ============================================================================
+
+function generateTempPassword(length = 14): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+  const bytes = crypto.randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += alphabet[bytes[i] % alphabet.length];
+  }
+  return out;
+}
+
+app.get('/api/admin/audit-logs', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    if (req.user!.role !== 'admin') {
+      res.status(403).json({ error: 'Nur der Administrator darf Protokolle einsehen.' });
+      return;
+    }
+    const logs = await listAuditLogs(50);
+    res.json({ logs });
+  } catch (err) {
+    console.error('Audit-Log Fehler:', err);
+    res.status(500).json({ error: 'Protokoll konnte nicht geladen werden.' });
+  }
+});
+
+app.put(
+  '/api/admin/users/:id/role',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({ error: 'Nur der Administrator darf Rollen ändern.' });
+        return;
+      }
+      const targetId = String(req.params.id || '').trim();
+      const nextRole = req.body?.role === 'admin' ? 'admin' : req.body?.role === 'member' ? 'member' : null;
+      if (!targetId || !nextRole) {
+        res.status(400).json({ error: 'Ungültige Rolle oder Benutzer-ID.' });
+        return;
+      }
+      const target = await getUserById(targetId);
+      if (!target) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+      if (target.role === 'admin' && nextRole === 'member') {
+        const allUsers = await listUsers();
+        const adminCount = allUsers.filter((u) => u.role === 'admin').length;
+        if (adminCount <= 1) {
+          res.status(400).json({
+            error: 'Der letzte Familien-Admin kann nicht herabgestuft werden.',
+          });
+          return;
+        }
+      }
+      await updateUserRole(target.id, nextRole);
+      await recordAuditLog({
+        action: 'role_changed',
+        actorId: req.user!.id,
+        actorUsername: req.user!.username,
+        targetUserId: target.id,
+        targetUsername: target.username,
+        details: `Rolle geändert: ${target.role} → ${nextRole}`,
+        ip: req.ip || '',
+      });
+      res.json({ ok: true, settings: await buildSettingsPayload(req.user!) });
+    } catch (err) {
+      console.error('Rollenänderung Fehler:', err);
+      res.status(500).json({ error: 'Rolle konnte nicht geändert werden.' });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/users/:id/reset-password',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({ error: 'Nur der Administrator darf Passwörter zurücksetzen.' });
+        return;
+      }
+      const targetId = String(req.params.id || '').trim();
+      const target = await getUserById(targetId);
+      if (!target) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+
+      const customPassword =
+        typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+      if (customPassword && customPassword.length < 8) {
+        res.status(400).json({ error: 'Das Passwort muss mindestens 8 Zeichen lang sein.' });
+        return;
+      }
+      const tempPassword = customPassword || generateTempPassword(14);
+
+      await updateUserPassword(target.id, hashSecret(tempPassword));
+      await deleteUserSessions(target.id);
+
+      let emailed = false;
+      let emailError: string | null = null;
+      if (target.email) {
+        const html = buildPasswordResetEmailHtml({
+          displayName: target.display_name,
+          username: target.username,
+          tempPassword,
+          adminName: req.user!.display_name || req.user!.username,
+          mailboxUrl: getBaseUrl(req),
+        });
+        const mailResult = await sendMail({
+          to: target.email,
+          subject: 'Liebespost — Dein Passwort wurde zurückgesetzt',
+          html,
+          text: `Hallo ${target.display_name},\n\n${req.user!.display_name} hat dein Liebespost-Passwort zurückgesetzt.\nDein neues temporäres Passwort lautet: ${tempPassword}\n\nAlle bisherigen Sitzungen wurden aus Sicherheitsgründen beendet.`,
+        });
+        emailed = mailResult.ok;
+        if (!mailResult.ok) emailError = mailResult.error || 'E-Mail konnte nicht gesendet werden.';
+      }
+
+      await recordAuditLog({
+        action: 'password_reset',
+        actorId: req.user!.id,
+        actorUsername: req.user!.username,
+        targetUserId: target.id,
+        targetUsername: target.username,
+        details: emailed
+          ? `Temporäres Passwort gesetzt & per E-Mail an ${target.email} gesendet`
+          : 'Temporäres Passwort gesetzt (keine E-Mail versendet)',
+        ip: req.ip || '',
+      });
+
+      res.json({
+        ok: true,
+        tempPassword,
+        emailed,
+        emailTarget: target.email || '',
+        emailError,
+        settings: await buildSettingsPayload(req.user!),
+      });
+    } catch (err) {
+      console.error('Passwort-Reset Fehler:', err);
+      res.status(500).json({ error: 'Passwort konnte nicht zurückgesetzt werden.' });
+    }
+  }
+);
+
+app.delete(
+  '/api/admin/users/:id',
+  requireAuth,
+  async (req: AuthedRequest, res) => {
+    try {
+      if (req.user!.role !== 'admin') {
+        res.status(403).json({ error: 'Nur der Administrator darf Benutzer löschen.' });
+        return;
+      }
+      const targetId = String(req.params.id || '').trim();
+      if (targetId === req.user!.id) {
+        res.status(400).json({ error: 'Du kannst dein eigenes Admin-Konto nicht löschen.' });
+        return;
+      }
+      const target = await getUserById(targetId);
+      if (!target) {
+        res.status(404).json({ error: 'Benutzer nicht gefunden.' });
+        return;
+      }
+      const photoFilenames = await deleteUserAccount(target.id);
+      for (const filename of photoFilenames) {
+        const filePath = path.resolve(UPLOADS_DIR, filename);
+        if (filePath.startsWith(UPLOADS_DIR + path.sep) && fs.existsSync(filePath)) {
+          try {
+            fs.unlinkSync(filePath);
+          } catch {
+            // ignore missing/locked file
+          }
+        }
+      }
+      await recordAuditLog({
+        action: 'user_deleted',
+        actorId: req.user!.id,
+        actorUsername: req.user!.username,
+        targetUserId: target.id,
+        targetUsername: target.username,
+        details: `Konto @${target.username} und ${photoFilenames.length} Foto(s) gelöscht`,
+        ip: req.ip || '',
+      });
+      res.json({ ok: true, settings: await buildSettingsPayload(req.user!) });
+    } catch (err) {
+      console.error('Benutzer-Löschen Fehler:', err);
+      res.status(500).json({ error: 'Benutzer konnte nicht gelöscht werden.' });
+    }
+  }
+);
 
 app.put('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
   try {

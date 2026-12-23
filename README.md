@@ -131,6 +131,11 @@ Die App startet auf `http://localhost:3000`. Weitere hilfreiche Skripte:
 - **100 % Self-Hosted**: Keine externen Cloud-Datenbanken – eure Briefe, Konten und Fotos bleiben auf deinem eigenen Server bzw. NAS.
 - **Pflicht-2FA & Brute-Force-Schutz**: Jedes Familienkonto erfordert TOTP-2FA mit lokal erzeugtem QR-Code, Schutz vor Code-Wiederverwendung und Begrenzung fehlgeschlagener Anmeldeversuche.
 - **Strikte Kontotrennung**: Alle Briefe, Fotos und Benachrichtigungen sind serverseitig an die jeweilige Benutzer-ID gebunden; Admin-Funktionen sind rollenbasiert abgesichert.
+- **Admin-Verwaltung & Audit-Logs**: Familien-Admins können in den Einstellungen unter *Familien-Konten & Registrierung*:
+  - Passwörter für Benutzer zurücksetzen (erzeugt ein zufälliges temporäres Passwort, beendet sofort alle aktiven Sitzungen des Kontos und versendet auf Wunsch automatisch eine E-Mail-Benachrichtigung an die hinterlegte Adresse),
+  - Benutzer zu **Familien-Admins** ernennen oder wieder herabstufen (der letzte Admin ist geschützt),
+  - Konten sicher löschen (inkl. Briefen, Antworten, Fotos und Sitzungen; das eigene Admin-Konto ist geschützt),
+  - einsehen, **wann jeder Benutzer zuletzt eingeloggt war** (`last_login_at`), sowie das **Login- & Admin-Protokoll** (`audit_logs`) mit Zeitpunkt, Aktion, Akteur, Ziel, Details und IP-Adresse prüfen.
 - **Sichere Speicherung**: Passwörter, Brief-PINs und Wiederherstellungscodes werden mit `scrypt` und zufälligem Salt gehasht; Session-Tokens liegen nur als **SHA-256-Hash** in der Datenbank (bestehende Sessions werden automatisch umgestellt). Alle SQL-Abfragen sind parametrisiert, und Geheimnisse (`GEMINI_API_KEY`, `SMTP_PASS`, `MARIADB_PASSWORD`) verlassen niemals den Server.
 - **Optionale Verschlüsselung in der Datenbank (`ENCRYPTION_KEY`)**: Wird `ENCRYPTION_KEY` in `.env` bzw. `docker-compose.yml` gesetzt (z. B. `openssl rand -hex 32`), werden `totp_secret` und in der DB gespeicherte SMTP-Passwörter automatisch mit **AES-256-GCM** verschlüsselt (`enc:v1:...`).
 - **Geschützte Brief-Links & PIN-Rate-Limit**: Geteilte Links geben Briefinhalt und Antworten erst nach erfolgreicher PIN- **und** Zeitkapsel-Prüfung (`unlock_at`) frei. Fehlgeschlagene Brief-PIN-Versuche sind pro IP+Link (max. 10) und pro Link (max. 25) in 15 Minuten begrenzt.
