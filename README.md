@@ -15,8 +15,9 @@
   - **Themenwelten & 1-Klick-Vorlagen**: Neben romantischen Klassikern jetzt inklusive vollständiger Designs (Papier, Hintergrund, Rahmen, Briefmarke, Wachssiegel & Sticker) für **Harry Potter**, **Pokémon**, **H.P. Lovecraft** (mit eigener **Lovecraft-Schriftart**), **Yoga**, **Weihnachten** sowie die vier Jahreszeiten **Frühling**, **Sommer**, **Herbst** und **Winter**.
   - **Drehbare Sticker auf Brief & Kuvert**: Sticker lassen sich frei auf Briefpapier **und** Umschlag platzieren, verschieben, skalieren und stufenlos drehen.
   - **Briefmarken-Vorschau & Poststempel**: Detail-Vorschau mit frei wählbarem Ort im Poststempel sowie virtuelles Wachssiegel mit wählbarer Wachsfarbe, Prägung und eigenen Initialen.
-- **Integriertes KI-Gedicht-Atelier**:
-  - Generiert personalisierte deutsche Liebesgedichte über die Google Gemini API – anpassbar nach Partnername, Stimmung, Versform, Länge, Anlass und persönlichen Erinnerungen.
+- **Integriertes KI-Gedicht-Atelier (lokales Gemma 3 4B & Gemini)**:
+  - Generiert personalisierte deutsche Liebesgedichte – **100 % lokal direkt im Container über Gemma 3 4B (`Q4_K_M`, via integriertem `llama-server`, komplett ohne Ollama)** oder optional über die Google Gemini API.
+  - Das Modell wird beim Container-Build automatisch heruntergeladen und über `AI_PROVIDER` (`auto` | `local` | `gemini`) gesteuert. Optimiert für z. B. UGREEN DXP2800 (Intel N100, 32 GB RAM) mit `LOCAL_LLM_THREADS=4`.
 - **Liebesfoto-Studio**:
   - Eigene Fotos hochladen und mit Rahmen (Polaroid, Nacht-Polaroid, 35mm-Filmstreifen, Gold-Atelier, Liebes-Postkarte), Filtern, Handschrift-Notiz und Stickern veredeln – speicherbar, als PNG exportierbar und direkt in Briefe einlegbar.
 - **Sofort- & Terminversand mit Gmail-Absender-Hinweis**:

@@ -24,6 +24,12 @@ services:
       - SMTP_FROM=${SMTP_FROM:-}
       - GMAIL_SENDER_NOTICE=${GMAIL_SENDER_NOTICE:-}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY:-}
+      - AI_PROVIDER=${AI_PROVIDER:-auto}
+      - LOCAL_LLM_URL=${LOCAL_LLM_URL:-http://127.0.0.1:8080}
+      - LOCAL_LLM_PORT=${LOCAL_LLM_PORT:-8080}
+      - LOCAL_LLM_MODEL_PATH=${LOCAL_LLM_MODEL_PATH:-/opt/models/gemma-3-4b-it-Q4_K_M.gguf}
+      - LOCAL_LLM_THREADS=${LOCAL_LLM_THREADS:-4}
+      - LOCAL_LLM_CTX=${LOCAL_LLM_CTX:-4096}
     volumes:
       - liebespost_data:/app/data
 
