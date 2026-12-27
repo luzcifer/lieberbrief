@@ -4,6 +4,7 @@ import de.liebespost.app.BuildConfig
 import de.liebespost.app.data.local.PersistentCookieJar
 import de.liebespost.app.data.local.SessionPreferences
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -32,7 +33,11 @@ class ApiClientFactory(
         val builder = original.newBuilder()
             .header("Accept", "application/json")
         val bearer = sessionPreferences.getBearerToken()
-        if (!bearer.isNullOrBlank() && original.header("Authorization") == null) {
+        val allowedHost = sessionPreferences.getServerUrl().toHttpUrlOrNull()?.host
+        val matchesServerHost = allowedHost != null &&
+            original.url.isHttps &&
+            original.url.host.equals(allowedHost, ignoreCase = true)
+        if (!bearer.isNullOrBlank() && matchesServerHost && original.header("Authorization") == null) {
             builder.header("Authorization", "Bearer $bearer")
         }
         chain.proceed(builder.build())
@@ -54,8 +59,8 @@ class ApiClientFactory(
         .addInterceptor(authHeaderInterceptor)
         .addInterceptor(loggingInterceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
-        .writeTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(200, TimeUnit.SECONDS)
+        .writeTimeout(200, TimeUnit.SECONDS)
         .build()
 
     @Volatile
