@@ -27,6 +27,7 @@ import de.liebespost.app.ui.ConnectionStatus
 import de.liebespost.app.ui.HomeUiState
 import de.liebespost.app.ui.LetterStatusUi
 import de.liebespost.app.ui.LetterSummaryUi
+import de.liebespost.app.ui.NotificationUi
 import de.liebespost.app.ui.PoemPreviewUi
 import de.liebespost.app.ui.SettingsUiState
 import de.liebespost.app.ui.SpellcheckIssueUi
@@ -79,9 +80,25 @@ fun LiebespostNavRoot(
                         .filter { it.status == LetterStatus.SENT || it.status == LetterStatus.OPENED }
                         .map { it.toSummaryUi() }
                     connectionStatus = ConnectionStatus.ONLINE
+                    val notifResult = repository.getNotifications()
+                    val notifications = if (notifResult is AppResult.Success) {
+                        notifResult.data.map {
+                            NotificationUi(
+                                id = it.id,
+                                title = it.title,
+                                message = it.message,
+                                isRead = it.isRead,
+                                createdAtLabel = (it.createdAt ?: "").take(10),
+                            )
+                        }
+                    } else {
+                        homeState.notifications
+                    }
                     homeState = homeState.copy(
                         drafts = drafts,
                         sent = sent,
+                        notifications = notifications,
+                        unreadNotificationCount = notifications.count { !it.isRead },
                         isLoading = false,
                         isRefreshing = false,
                         connectionStatus = ConnectionStatus.ONLINE,
@@ -372,6 +389,20 @@ fun LiebespostNavRoot(
         onHomeSelectTab = { tab ->
             homeState = homeState.copy(selectedTab = tab)
         },
+        onHomeSearchQueryChange = { query ->
+            homeState = homeState.copy(searchQuery = query)
+        },
+        onHomeMarkNotificationsRead = {
+            scope.launch {
+                val res = repository.markAllNotificationsRead()
+                if (res is AppResult.Success) {
+                    homeState = homeState.copy(
+                        notifications = homeState.notifications.map { it.copy(isRead = true) },
+                        unreadNotificationCount = 0,
+                    )
+                }
+            }
+        },
         onHomeRefresh = {
             loadLetters(isRefresh = true)
         },
@@ -442,6 +473,8 @@ fun LiebespostNavRoot(
                     stickers = composeState.design.stickers,
                     envelopeStickers = composeState.design.envelopeStickers,
                     photoIds = composeState.design.photoIds,
+                    audioAttachment = composeState.design.audioAttachment,
+                    scratchSecret = composeState.design.scratchSecret,
                 ),
             )
         },
@@ -810,6 +843,11 @@ private fun Letter.toSummaryUi(): LetterSummaryUi = LetterSummaryUi(
     updatedAtLabel = (sentAt ?: updatedAt ?: createdAt ?: "").take(10),
     scheduledAtIso = scheduledAt,
     scheduledAtLabel = scheduledAt?.take(10),
+    latestReplyAuthor = replies.firstOrNull()?.authorName,
+    latestReplyReaction = replies.firstOrNull()?.reaction,
+    latestReplyMessage = replies.firstOrNull()?.message,
+    hasAudio = !design.audioAttachment?.url.isNullOrBlank(),
+    hasScratchSecret = design.scratchSecret?.enabled == true && !design.scratchSecret.secretText.isBlank(),
 )
 
 private fun LocalDraft.toSummaryUi(): LetterSummaryUi {
@@ -830,5 +868,7 @@ private fun LocalDraft.toSummaryUi(): LetterSummaryUi {
         updatedAtLabel = "Lokal · ${fmt.format(Date(updatedAtEpochMs))}",
         scheduledAtIso = scheduledAt,
         scheduledAtLabel = scheduledAt?.take(10),
+        hasAudio = !design.audioAttachment?.url.isNullOrBlank(),
+        hasScratchSecret = design.scratchSecret?.enabled == true && !design.scratchSecret.secretText.isBlank(),
     )
 }

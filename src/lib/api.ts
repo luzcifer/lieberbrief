@@ -1,5 +1,6 @@
 import type {
   AppSettingsResponse,
+  AudioAttachment,
   AuditLogEntry,
   AuthStatusResponse,
   BackupScheduleMode,
@@ -8,8 +9,10 @@ import type {
   LetterDesign,
   LetterRecord,
   LetterReply,
+  LocalLlmStatusInfo,
   LovePhoto,
   NotificationRecord,
+  OccasionRecord,
   PublicEnvelopePreview,
   PublicOpenedLetter,
   RecoveryCodesBundle,
@@ -43,6 +46,7 @@ async function requestJson<T>(
   }
 
   const res = await fetch(url, {
+    credentials: 'same-origin',
     ...options,
     headers,
   });
@@ -275,7 +279,10 @@ export const api = {
     const query = filename ? `?file=${encodeURIComponent(filename)}` : '';
     const headers: Record<string, string> = {};
     if (memoryToken) headers.Authorization = `Bearer ${memoryToken}`;
-    const res = await fetch(`/api/settings/backup-download${query}`, { headers });
+    const res = await fetch(`/api/settings/backup-download${query}`, {
+      credentials: 'same-origin',
+      headers,
+    });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(
@@ -285,11 +292,54 @@ export const api = {
       );
     }
     const blob = await res.blob();
+    const resolvedFilename =
+      filename || `liebespost-sqlite-${new Date().toISOString().slice(0, 10)}.db`;
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = resolvedFilename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(objectUrl);
     return {
       blob,
-      filename: filename || `liebespost-sqlite-${new Date().toISOString().slice(0, 10)}.db`,
+      filename: resolvedFilename,
     };
   },
+
+  uploadAudio: (payload: {
+    audioDataUrl: string;
+    title?: string;
+    kind?: 'voice' | 'music';
+    durationSec?: number;
+  }) =>
+    requestJson<{ audio: AudioAttachment }>('/api/audio', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listOccasions: () => requestJson<{ occasions: OccasionRecord[] }>('/api/occasions'),
+  createOccasion: (payload: {
+    title: string;
+    personName: string;
+    dateMmDd: string;
+    leadDays: number;
+    notes: string;
+  }) =>
+    requestJson<{ occasion: OccasionRecord }>('/api/occasions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  deleteOccasion: (id: string) =>
+    requestJson<{ ok: boolean }>(`/api/occasions/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  sleepLocalLlm: () =>
+    requestJson<{ ok: boolean; localLlm: LocalLlmStatusInfo }>('/api/admin/llm/sleep', {
+      method: 'POST',
+    }),
 
   generatePoem: (payload: {
     partnerName: string;

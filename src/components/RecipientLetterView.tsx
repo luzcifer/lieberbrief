@@ -1,4 +1,4 @@
-import { Clock, Heart, Lock, Send } from 'lucide-react';
+import { Clock, Heart, Lock, Printer, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { getBackgroundById } from '../data/catalog.ts';
 import { api } from '../lib/api.ts';
@@ -144,12 +144,12 @@ export function RecipientLetterView({ token }: RecipientLetterViewProps) {
           src={bg.imageUrl}
           alt={bg.name}
           referrerPolicy="no-referrer"
-          className="pointer-events-none fixed inset-0 w-full h-full object-cover opacity-50"
+          className="no-print pointer-events-none fixed inset-0 w-full h-full object-cover opacity-50"
         />
       )}
 
       <div className="relative z-10 w-full max-w-3xl space-y-8">
-        <header className="text-center space-y-1">
+        <header className="no-print text-center space-y-1">
           <p className="font-display text-2xl tracking-wide opacity-90">Liebespost</p>
           <p className="text-xs opacity-75">
             {openedLetter
@@ -249,6 +249,22 @@ export function RecipientLetterView({ token }: RecipientLetterViewProps) {
           </div>
         ) : openedLetter ? (
           <div className="space-y-8 animate-letter-unfold">
+            <div className="no-print flex justify-end max-w-[650px] mx-auto">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-medium backdrop-blur-sm transition-opacity hover:opacity-100 opacity-90 cursor-pointer"
+                style={{
+                  backgroundColor: bg.isDark ? 'rgba(26, 17, 21, 0.72)' : 'rgba(255, 253, 249, 0.85)',
+                  borderColor: bg.isDark ? 'rgba(255,255,255,0.2)' : 'rgba(36,26,24,0.16)',
+                  color: bg.isDark ? '#F6EFEA' : '#241A18',
+                }}
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Als PDF drucken / speichern
+              </button>
+            </div>
+
             <LetterCanvas
               mode="letter"
               title={openedLetter.title}
@@ -271,7 +287,7 @@ export function RecipientLetterView({ token }: RecipientLetterViewProps) {
 
             {/* Partner Reply Card */}
             <section
-              className="max-w-[650px] mx-auto rounded-xl border p-6 space-y-4"
+              className="no-print max-w-[650px] mx-auto rounded-xl border p-6 space-y-4"
               style={{
                 backgroundColor: bg.isDark ? 'rgba(26, 17, 21, 0.88)' : 'rgba(255, 253, 249, 0.94)',
                 borderColor: bg.isDark ? 'rgba(255,255,255,0.14)' : 'rgba(36,26,24,0.12)',

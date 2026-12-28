@@ -1,25 +1,34 @@
 import {
   Bell,
+  CalendarHeart,
   Check,
   Copy,
+  CopyPlus,
   Edit3,
   ExternalLink,
   Mail,
   MessageCircleHeart,
+  Mic,
   Plus,
+  Search,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
 import { HERO_STATIONERY_IMAGE } from '../data/catalog.ts';
-import type { LetterRecord, NotificationRecord } from '../types.ts';
+import { api } from '../lib/api.ts';
+import type { LetterRecord, NotificationRecord, OccasionRecord } from '../types.ts';
 import { StampVisual } from './StampVisual.tsx';
 import { WaxSealVisual } from './WaxSealVisual.tsx';
 
 interface MailboxViewProps {
   letters: LetterRecord[];
   notifications: NotificationRecord[];
+  occasions: OccasionRecord[];
+  onOccasionsChange: (next: OccasionRecord[]) => void;
   onNewLetter: () => void;
   onEditLetter: (letter: LetterRecord) => void;
+  onDuplicateLetter: (letter: LetterRecord) => void;
   onDeleteLetter: (id: string) => void;
   onOpenEmailPreview: (letterId: string) => void;
   onMarkAllNotificationsRead: () => void;
@@ -55,26 +64,102 @@ function statusLabel(letter: LetterRecord): string {
   return 'Entwurf';
 }
 
+function daysUntilMmDd(mmDd: string): number | null {
+  const m = /^(\d{2})-(\d{2})$/.exec(mmDd);
+  if (!m) return null;
+  const month = Number(m[1]);
+  const day = Number(m[2]);
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  let target = new Date(now.getFullYear(), month - 1, day);
+  if (target.getTime() < today.getTime()) {
+    target = new Date(now.getFullYear() + 1, month - 1, day);
+  }
+  return Math.round((target.getTime() - today.getTime()) / 86_400_000);
+}
+
+function formatMmDdGerman(mmDd: string): string {
+  const m = /^(\d{2})-(\d{2})$/.exec(mmDd);
+  if (!m) return mmDd;
+  return `${m[2]}.${m[1]}.`;
+}
+
 export function MailboxView({
   letters,
   notifications,
+  occasions,
+  onOccasionsChange,
   onNewLetter,
   onEditLetter,
+  onDuplicateLetter,
   onDeleteLetter,
   onOpenEmailPreview,
   onMarkAllNotificationsRead,
   onShowToast,
 }: MailboxViewProps) {
   const [filter, setFilter] = useState<MailboxFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Occasions quick-add state
+  const [showOccasionForm, setShowOccasionForm] = useState(false);
+  const [occTitle, setOccTitle] = useState('');
+  const [occPerson, setOccPerson] = useState('');
+  const [occDay, setOccDay] = useState('14');
+  const [occMonth, setOccMonth] = useState('02');
+  const [occLeadDays, setOccLeadDays] = useState('5');
+  const [occNotes, setOccNotes] = useState('');
+  const [savingOccasion, setSavingOccasion] = useState(false);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredLetters = letters.filter((letter) => {
-    if (filter === 'sent') return letter.status === 'sent';
-    if (filter === 'scheduled') return letter.status === 'scheduled';
-    if (filter === 'opened') return letter.openCount > 0;
-    if (filter === 'draft') return letter.status === 'draft';
+    if (filter === 'sent' && letter.status !== 'sent') return false;
+    if (filter === 'scheduled' && letter.status !== 'scheduled') return false;
+    if (filter === 'opened' && letter.openCount <= 0) return false;
+    if (filter === 'draft' && letter.status !== 'draft') return false;
+    if (normalizedQuery) {
+      const haystack = `${letter.title} ${letter.recipientName} ${letter.body} ${letter.poem}`.toLowerCase();
+      if (!haystack.includes(normalizedQuery)) return false;
+    }
     return true;
   });
+
+  const handleAddOccasion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!occTitle.trim()) return;
+    setSavingOccasion(true);
+    try {
+      const mm = String(Math.min(12, Math.max(1, Number(occMonth) || 1))).padStart(2, '0');
+      const dd = String(Math.min(31, Math.max(1, Number(occDay) || 1))).padStart(2, '0');
+      const res = await api.createOccasion({
+        title: occTitle.trim(),
+        personName: occPerson.trim(),
+        dateMmDd: `${mm}-${dd}`,
+        leadDays: Math.min(30, Math.max(1, Number(occLeadDays) || 5)),
+        notes: occNotes.trim(),
+      });
+      onOccasionsChange([...occasions, res.occasion].sort((a, b) => a.dateMmDd.localeCompare(b.dateMmDd)));
+      setOccTitle('');
+      setOccPerson('');
+      setOccNotes('');
+      setShowOccasionForm(false);
+      onShowToast(`Erinnerung „${res.occasion.title}“ angelegt.`);
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Anlass konnte nicht gespeichert werden.');
+    } finally {
+      setSavingOccasion(false);
+    }
+  };
+
+  const handleDeleteOccasion = async (id: string) => {
+    try {
+      await api.deleteOccasion(id);
+      onOccasionsChange(occasions.filter((o) => o.id !== id));
+      onShowToast('Anlass entfernt.');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Löschen fehlgeschlagen.');
+    }
+  };
 
   const unreadCount = notifications.filter((n) => !n.isRead).length;
   const totalOpened = letters.filter((l) => l.openCount > 0).length;
@@ -192,36 +277,59 @@ export function MailboxView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Letters Column */}
         <div className="lg:col-span-8 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="font-display text-3xl font-medium">Deine Briefe</h2>
-            <div
-              className="inline-flex items-center gap-1 p-1 rounded-lg overflow-x-auto max-w-full"
-              style={{ backgroundColor: 'var(--surface)' }}
-            >
-              {(
-                [
-                  { id: 'all', label: 'Alle' },
-                  { id: 'sent', label: 'Zugestellt' },
-                  { id: 'scheduled', label: 'Geplant' },
-                  { id: 'opened', label: 'Geöffnet' },
-                  { id: 'draft', label: 'Entwürfe' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilter(tab.id)}
-                  className="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  style={
-                    filter === tab.id
-                      ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
-                      : { color: 'var(--ink-muted)' }
-                  }
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="font-display text-3xl font-medium">Deine Briefe</h2>
+              <div
+                className="inline-flex items-center gap-1 p-1 rounded-lg overflow-x-auto max-w-full"
+                style={{ backgroundColor: 'var(--surface)' }}
+              >
+                {(
+                  [
+                    { id: 'all', label: 'Alle' },
+                    { id: 'sent', label: 'Zugestellt' },
+                    { id: 'scheduled', label: 'Geplant' },
+                    { id: 'opened', label: 'Geöffnet' },
+                    { id: 'draft', label: 'Entwürfe' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFilter(tab.id)}
+                    className="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    style={
+                      filter === tab.id
+                        ? { backgroundColor: 'var(--card)', color: 'var(--ink)' }
+                        : { color: 'var(--ink-muted)' }
+                    }
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            {letters.length > 0 && (
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  style={{ color: 'var(--ink-muted)' }}
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Briefe durchsuchen (Titel, Empfänger oder Text) …"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-lg border text-sm bg-transparent"
+                  style={{
+                    backgroundColor: 'var(--card)',
+                    borderColor: 'var(--border)',
+                    color: 'var(--ink)',
+                  }}
+                />
+              </div>
+            )}
           </div>
 
           {filteredLetters.length === 0 ? (
@@ -286,6 +394,22 @@ export function MailboxView({
                           <>
                             <span aria-hidden="true">·</span>
                             <span>PIN-geschützt</span>
+                          </>
+                        )}
+                        {letter.design.audioAttachment && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Mic className="w-3 h-3" /> Audio
+                            </span>
+                          </>
+                        )}
+                        {letter.design.scratchSecret?.enabled && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Sparkles className="w-3 h-3" /> Rubbelfeld
+                            </span>
                           </>
                         )}
                       </div>
@@ -365,6 +489,15 @@ export function MailboxView({
                       </a>
                       <button
                         type="button"
+                        onClick={() => onDuplicateLetter(letter)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap"
+                        style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
+                      >
+                        <CopyPlus className="w-3.5 h-3.5" />
+                        Duplizieren
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => onOpenEmailPreview(letter.id)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium cursor-pointer whitespace-nowrap"
                         style={{ borderColor: 'var(--border)', color: 'var(--ink)' }}
@@ -389,66 +522,232 @@ export function MailboxView({
           )}
         </div>
 
-        {/* Notifications Column */}
-        <aside
-          className="lg:col-span-4 rounded-xl border p-5 sm:p-6 space-y-4"
-          style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4" style={{ color: 'var(--accent)' }} />
-              <h2 className="font-display text-2xl font-medium">Benachrichtigungen</h2>
+        {/* Sidebar Column: Notifications + Occasion Reminders */}
+        <aside className="lg:col-span-4 space-y-6">
+          <div
+            className="rounded-xl border p-5 sm:p-6 space-y-4"
+            style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="font-display text-2xl font-medium">Benachrichtigungen</h2>
+              </div>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onMarkAllNotificationsRead}
+                  className="text-xs underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  Alle gelesen ({unreadCount})
+                </button>
+              )}
             </div>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={onMarkAllNotificationsRead}
-                className="text-xs underline underline-offset-4 cursor-pointer whitespace-nowrap"
-                style={{ color: 'var(--accent)' }}
+
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+              Sobald dein Partner ein Wachssiegel bricht, antwortet oder ein Jahrestag naht,
+              erscheint hier sofort ein Hinweis – zusätzlich zur E-Mail.
+            </p>
+
+            {notifications.length === 0 ? (
+              <div
+                className="py-8 text-center border-t"
+                style={{ borderColor: 'var(--border)' }}
               >
-                Alle gelesen ({unreadCount})
-              </button>
+                <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                  Noch keine Ereignisse vorhanden.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                {notifications.slice(0, 12).map((n) => (
+                  <li
+                    key={n.id}
+                    className="py-3.5 first:pt-2 space-y-1"
+                    style={{ opacity: n.isRead ? 0.72 : 1 }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-xs font-semibold">{n.title}</p>
+                      <span
+                        className="text-[11px] tabular-nums shrink-0"
+                        style={{ color: 'var(--ink-muted)' }}
+                      >
+                        {formatGermanDate(n.createdAt)}
+                      </span>
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+                      {n.message}
+                    </p>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
 
-          <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-            Sobald dein Partner ein Wachssiegel bricht oder antwortet, erscheint hier sofort
-            ein Hinweis – zusätzlich zur E-Mail-Benachrichtigung.
-          </p>
-
-          {notifications.length === 0 ? (
-            <div
-              className="py-8 text-center border-t"
-              style={{ borderColor: 'var(--border)' }}
-            >
-              <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
-                Noch keine Ereignisse vorhanden.
-              </p>
+          {/* Occasions & Anniversary Reminders Card */}
+          <div
+            className="rounded-xl border p-5 sm:p-6 space-y-4"
+            style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarHeart className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="font-display text-2xl font-medium">Anlässe &amp; Jahrestage</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOccasionForm((v) => !v)}
+                className="text-xs font-medium underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--accent)' }}
+              >
+                {showOccasionForm ? 'Abbrechen' : '+ Anlass'}
+              </button>
             </div>
-          ) : (
-            <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
-              {notifications.slice(0, 12).map((n) => (
-                <li
-                  key={n.id}
-                  className="py-3.5 first:pt-2 space-y-1"
-                  style={{ opacity: n.isRead ? 0.72 : 1 }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <p className="text-xs font-semibold">{n.title}</p>
-                    <span
-                      className="text-[11px] tabular-nums shrink-0"
-                      style={{ color: 'var(--ink-muted)' }}
-                    >
-                      {formatGermanDate(n.createdAt)}
-                    </span>
+
+            <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
+              Liebespost erinnert dich rechtzeitig per App-Hinweis &amp; E-Mail an Jahrestage,
+              Geburtstage und besondere Daten.
+            </p>
+
+            {showOccasionForm && (
+              <form
+                onSubmit={handleAddOccasion}
+                className="space-y-3 pt-3 border-t"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <input
+                  type="text"
+                  required
+                  value={occTitle}
+                  onChange={(e) => setOccTitle(e.target.value)}
+                  placeholder="z. B. Unser Jahrestag, Geburtstag"
+                  className="w-full px-3 py-2 rounded-lg border text-xs bg-transparent"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+                <input
+                  type="text"
+                  value={occPerson}
+                  onChange={(e) => setOccPerson(e.target.value)}
+                  placeholder="Für wen? (optional)"
+                  className="w-full px-3 py-2 rounded-lg border text-xs bg-transparent"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--ink-muted)' }}>
+                      Tag
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={31}
+                      value={occDay}
+                      onChange={(e) => setOccDay(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border text-xs bg-transparent tabular-nums"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
                   </div>
-                  <p className="text-xs leading-relaxed" style={{ color: 'var(--ink-muted)' }}>
-                    {n.message}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <div>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--ink-muted)' }}>
+                      Monat
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={12}
+                      value={occMonth}
+                      onChange={(e) => setOccMonth(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border text-xs bg-transparent tabular-nums"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] mb-1" style={{ color: 'var(--ink-muted)' }}>
+                      Tage vorher
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={30}
+                      value={occLeadDays}
+                      onChange={(e) => setOccLeadDays(e.target.value)}
+                      className="w-full px-2.5 py-1.5 rounded-lg border text-xs bg-transparent tabular-nums"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={occNotes}
+                  onChange={(e) => setOccNotes(e.target.value)}
+                  placeholder="Geschenkidee oder Notiz (optional)"
+                  className="w-full px-3 py-2 rounded-lg border text-xs bg-transparent"
+                  style={{ borderColor: 'var(--border)' }}
+                />
+                <button
+                  type="submit"
+                  disabled={savingOccasion || !occTitle.trim()}
+                  className="w-full py-2 rounded-lg text-xs font-medium disabled:opacity-50 cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--accent)',
+                    color: 'var(--accent-contrast)',
+                  }}
+                >
+                  {savingOccasion ? 'Speichert …' : 'Erinnerung speichern'}
+                </button>
+              </form>
+            )}
+
+            {occasions.length === 0 ? (
+              <div
+                className="py-6 text-center border-t"
+                style={{ borderColor: 'var(--border)' }}
+              >
+                <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                  Noch keine Jahrestage eingetragen.
+                </p>
+              </div>
+            ) : (
+              <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                {occasions
+                  .slice()
+                  .sort((a, b) => (daysUntilMmDd(a.dateMmDd) ?? 999) - (daysUntilMmDd(b.dateMmDd) ?? 999))
+                  .map((occ) => {
+                    const daysLeft = daysUntilMmDd(occ.dateMmDd);
+                    return (
+                      <li key={occ.id} className="py-3 first:pt-2 flex items-start justify-between gap-3">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-semibold truncate">{occ.title}</p>
+                          <p className="text-[11px] tabular-nums" style={{ color: 'var(--ink-muted)' }}>
+                            {formatMmDdGerman(occ.dateMmDd)}
+                            {occ.personName ? ` · ${occ.personName}` : ''}
+                            {daysLeft !== null
+                              ? daysLeft === 0
+                                ? ' · Heute!'
+                                : ` · in ${daysLeft} ${daysLeft === 1 ? 'Tag' : 'Tagen'}`
+                              : ''}
+                          </p>
+                          {occ.notes && (
+                            <p className="text-[11px] italic truncate" style={{ color: 'var(--ink-muted)' }}>
+                              {occ.notes}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteOccasion(occ.id)}
+                          aria-label="Anlass löschen"
+                          className="p-1.5 rounded-md opacity-60 hover:opacity-100 cursor-pointer shrink-0"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </li>
+                    );
+                  })}
+              </ul>
+            )}
+          </div>
         </aside>
       </div>
     </div>

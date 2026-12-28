@@ -40,6 +40,8 @@ fun LiebespostApp(
     onAuthBackToLogin: () -> Unit,
     // Home actions
     onHomeSelectTab: (HomeTab) -> Unit,
+    onHomeSearchQueryChange: (String) -> Unit,
+    onHomeMarkNotificationsRead: () -> Unit,
     onHomeRefresh: () -> Unit,
     onHomeOpenLetter: (LetterSummaryUi) -> Unit,
     onHomeNewLetter: () -> Unit,
@@ -97,6 +99,8 @@ fun LiebespostApp(
             LiebespostRoute.HOME -> HomeScreen(
                 state = homeState,
                 onSelectTab = onHomeSelectTab,
+                onSearchQueryChange = onHomeSearchQueryChange,
+                onMarkNotificationsRead = onHomeMarkNotificationsRead,
                 onRefresh = onHomeRefresh,
                 onOpenLetter = onHomeOpenLetter,
                 onNewLetter = onHomeNewLetter,

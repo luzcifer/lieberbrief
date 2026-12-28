@@ -28,8 +28,10 @@ services:
       - LOCAL_LLM_URL=${LOCAL_LLM_URL:-http://127.0.0.1:8080}
       - LOCAL_LLM_PORT=${LOCAL_LLM_PORT:-8080}
       - LOCAL_LLM_MODEL_PATH=${LOCAL_LLM_MODEL_PATH:-/opt/models/gemma-3-4b-it-Q4_K_M.gguf}
-      - LOCAL_LLM_THREADS=${LOCAL_LLM_THREADS:-4}
-      - LOCAL_LLM_CTX=${LOCAL_LLM_CTX:-4096}
+      - LOCAL_LLM_THREADS=${LOCAL_LLM_THREADS:-2}
+      - LOCAL_LLM_CTX=${LOCAL_LLM_CTX:-2048}
+      - LOCAL_LLM_IDLE_TIMEOUT_SEC=${LOCAL_LLM_IDLE_TIMEOUT_SEC:-300}
+    cpus: '2.0'
     volumes:
       - liebespost_data:/app/data
 

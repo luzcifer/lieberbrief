@@ -7,6 +7,7 @@ import de.liebespost.app.data.model.Letter
 import de.liebespost.app.data.model.LetterDraftRequest
 import de.liebespost.app.data.model.LocalDraft
 import de.liebespost.app.data.model.LovePhoto
+import de.liebespost.app.data.model.NotificationItem
 import de.liebespost.app.data.model.PhotoUploadRequest
 import de.liebespost.app.data.model.PoemRequest
 import de.liebespost.app.data.model.PoemResult
@@ -61,4 +62,8 @@ interface LiebespostRepository {
     // AI Poem & Spellcheck
     suspend fun generatePoem(request: PoemRequest): AppResult<PoemResult>
     suspend fun spellcheck(request: SpellcheckRequest): AppResult<SpellcheckResult>
+
+    // Notifications
+    suspend fun getNotifications(): AppResult<List<NotificationItem>>
+    suspend fun markAllNotificationsRead(): AppResult<Unit>
 }

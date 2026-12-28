@@ -88,6 +88,24 @@ enum class LetterStatus {
  * and `fontStyle` (`serif`, `italic`, `sans`, `lovecraft`, `disney`, `comic`, `harley`, `hdr`, `anime`).
  */
 @Serializable
+data class AudioAttachment(
+    val id: String = "",
+    val url: String = "",
+    val title: String = "",
+    val kind: String = "voice",
+    val mimeType: String = "audio/webm",
+    val durationSec: Int? = null,
+)
+
+@Serializable
+data class ScratchSecret(
+    val enabled: Boolean = false,
+    val label: String = "Geheim-P.S. zum Freirubbeln",
+    val secretText: String = "",
+    val theme: String = "gold",
+)
+
+@Serializable
 data class LetterDesign(
     val themeId: String = "atelier",
     val paperId: String = "buetten-creme",
@@ -103,6 +121,8 @@ data class LetterDesign(
     val stickers: List<PlacedSticker> = emptyList(),
     val envelopeStickers: List<PlacedSticker> = emptyList(),
     val photoIds: List<String> = emptyList(),
+    val audioAttachment: AudioAttachment? = null,
+    val scratchSecret: ScratchSecret? = null,
 )
 
 @Serializable
@@ -113,6 +133,27 @@ data class PlacedSticker(
     val y: Double = 50.0,
     val scale: Double = 1.0,
     val rotation: Double = 0.0,
+)
+
+@Serializable
+data class LetterReply(
+    val id: String,
+    val letterId: String = "",
+    val authorName: String = "",
+    val reaction: String = "♥",
+    val message: String = "",
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class NotificationItem(
+    val id: String,
+    val letterId: String = "",
+    val type: String = "letter_opened",
+    val title: String = "",
+    val message: String = "",
+    val isRead: Boolean = false,
+    val createdAt: String? = null,
 )
 
 /**
@@ -220,6 +261,7 @@ data class Letter(
     val updatedAt: String? = null,
     val shareUrl: String? = null,
     val photos: List<LovePhoto> = emptyList(),
+    val replies: List<LetterReply> = emptyList(),
 )
 
 /**

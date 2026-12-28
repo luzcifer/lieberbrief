@@ -14,6 +14,7 @@ import type {
   LetterStatus,
   LovePhoto,
   NotificationRecord,
+  OccasionRecord,
   ThemeId,
   UserProfile,
   UserRole,
@@ -21,11 +22,13 @@ import type {
 
 export const DATA_DIR = path.resolve(process.env.DATA_DIR || './data');
 export const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
+export const AUDIO_DIR = path.resolve(DATA_DIR, 'audio');
 export const BACKUPS_DIR = path.resolve(DATA_DIR, 'backups');
 export const SQLITE_DB_PATH = path.resolve(DATA_DIR, 'liebespost.db');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+fs.mkdirSync(AUDIO_DIR, { recursive: true });
 fs.mkdirSync(BACKUPS_DIR, { recursive: true });
 
 // Always keep local SQLite database open as automatic backup & zero-downtime fallback
@@ -37,6 +40,9 @@ let activeBackend: 'mariadb' | 'sqlite' = 'sqlite';
 let mariaLastError: string | null = null;
 let lastFailoverAt: string | null = null;
 let failoverCount = 0;
+let failoverDirty = false;
+let lastResyncAt: string | null = null;
+let lastResyncCount = 0;
 let reconnectInFlight = false;
 
 const CONNECTION_ERROR_CODES = new Set([
@@ -192,6 +198,18 @@ function initSqliteSchema(): void {
       ip TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS occasions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '',
+      title TEXT NOT NULL,
+      person_name TEXT NOT NULL DEFAULT '',
+      date_mmdd TEXT NOT NULL,
+      lead_days INTEGER NOT NULL DEFAULT 3,
+      notes TEXT NOT NULL DEFAULT '',
+      last_reminded_year INTEGER,
+      created_at TEXT NOT NULL
+    );
   `);
 
   // Safe schema upgrades for existing SQLite databases (never drops data)
@@ -317,6 +335,18 @@ async function initMariaDbSchema(pool: Pool): Promise<void> {
       created_at VARCHAR(40) NOT NULL,
       INDEX idx_audit_created (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+    `CREATE TABLE IF NOT EXISTS occasions (
+      id VARCHAR(64) PRIMARY KEY,
+      user_id VARCHAR(64) NOT NULL DEFAULT '',
+      title VARCHAR(140) NOT NULL,
+      person_name VARCHAR(120) NOT NULL DEFAULT '',
+      date_mmdd VARCHAR(10) NOT NULL,
+      lead_days INT NOT NULL DEFAULT 3,
+      notes TEXT NOT NULL,
+      last_reminded_year INT NULL,
+      created_at VARCHAR(40) NOT NULL,
+      INDEX idx_occasions_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
   ];
 
   for (const sql of statements) {
@@ -337,6 +367,289 @@ async function initMariaDbSchema(pool: Pool): Promise<void> {
 }
 
 initSqliteSchema();
+
+function markFailoverDirty(): void {
+  if (!process.env.MARIADB_HOST?.trim()) return;
+  failoverDirty = true;
+  try {
+    sqliteDb
+      .prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)')
+      .run('mariadb_failover_dirty', 'true');
+  } catch {
+    // ignore
+  }
+}
+
+function clearFailoverDirty(): void {
+  failoverDirty = false;
+  try {
+    sqliteDb.prepare('DELETE FROM settings WHERE key = ?').run('mariadb_failover_dirty');
+  } catch {
+    // ignore
+  }
+}
+
+function isFailoverDirtyPersisted(): boolean {
+  if (failoverDirty) return true;
+  try {
+    const row = sqliteDb
+      .prepare('SELECT value FROM settings WHERE key = ?')
+      .get('mariadb_failover_dirty') as { value?: string } | undefined;
+    return row?.value === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Safely merges any records written to SQLite during a MariaDB outage back into
+ * MariaDB using idempotent ON DUPLICATE KEY UPDATE statements.
+ */
+async function resyncSqliteToMariaDb(pool: Pool): Promise<number> {
+  let merged = 0;
+
+  const settingsRows = sqliteDb
+    .prepare("SELECT key, value FROM settings WHERE key <> 'mariadb_failover_dirty'")
+    .all() as Array<{ key: string; value: string }>;
+  for (const s of settingsRows) {
+    await pool.execute(
+      'INSERT INTO settings (`key`, `value`) VALUES (?, ?) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
+      [s.key, s.value]
+    );
+    merged += 1;
+  }
+
+  const userRows = sqliteDb.prepare('SELECT * FROM users').all() as Array<Record<string, SQLInputValue>>;
+  for (const u of userRows) {
+    await pool.execute(
+      `INSERT INTO users (
+        id, username, display_name, email, password_hash, role,
+        totp_secret, totp_enabled, totp_last_step, default_postmark_city, preferred_theme, created_at, last_login_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        display_name = VALUES(display_name),
+        email = VALUES(email),
+        password_hash = VALUES(password_hash),
+        role = VALUES(role),
+        totp_secret = VALUES(totp_secret),
+        totp_enabled = VALUES(totp_enabled),
+        totp_last_step = GREATEST(COALESCE(totp_last_step, 0), COALESCE(VALUES(totp_last_step), 0)),
+        default_postmark_city = VALUES(default_postmark_city),
+        preferred_theme = VALUES(preferred_theme),
+        last_login_at = COALESCE(VALUES(last_login_at), last_login_at)`,
+      [
+        u.id,
+        u.username,
+        u.display_name,
+        u.email || '',
+        u.password_hash,
+        u.role || 'member',
+        u.totp_secret,
+        Number(u.totp_enabled ? 1 : 0),
+        u.totp_last_step ?? null,
+        u.default_postmark_city || 'Wien',
+        u.preferred_theme || 'atelier',
+        u.created_at,
+        u.last_login_at ?? null,
+      ]
+    );
+    merged += 1;
+  }
+
+  const rcRows = sqliteDb
+    .prepare('SELECT * FROM user_recovery_codes')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const rc of rcRows) {
+    await pool.execute(
+      `INSERT INTO user_recovery_codes (id, user_id, code_hash, used_at, created_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE used_at = COALESCE(VALUES(used_at), used_at)`,
+      [rc.id, rc.user_id, rc.code_hash, rc.used_at ?? null, rc.created_at]
+    );
+    merged += 1;
+  }
+
+  const sessionRows = sqliteDb
+    .prepare('SELECT * FROM sessions')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const sess of sessionRows) {
+    await pool.execute(
+      `INSERT INTO sessions (token, user_id, created_at, expires_at)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE expires_at = VALUES(expires_at)`,
+      [sess.token, sess.user_id || '', sess.created_at, sess.expires_at]
+    );
+  }
+
+  const letterRows = sqliteDb
+    .prepare('SELECT * FROM letters')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const l of letterRows) {
+    await pool.execute(
+      `INSERT INTO letters (
+        id, user_id, share_token, title, recipient_name, recipient_email, sender_name, sender_email,
+        body, poem, design_json, status, scheduled_at, unlock_at, pin_hash, sent_at,
+        last_email_status, last_email_error, open_count, first_opened_at, last_opened_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE
+        title = IF(VALUES(updated_at) >= updated_at, VALUES(title), title),
+        recipient_name = IF(VALUES(updated_at) >= updated_at, VALUES(recipient_name), recipient_name),
+        recipient_email = IF(VALUES(updated_at) >= updated_at, VALUES(recipient_email), recipient_email),
+        sender_name = IF(VALUES(updated_at) >= updated_at, VALUES(sender_name), sender_name),
+        sender_email = IF(VALUES(updated_at) >= updated_at, VALUES(sender_email), sender_email),
+        body = IF(VALUES(updated_at) >= updated_at, VALUES(body), body),
+        poem = IF(VALUES(updated_at) >= updated_at, VALUES(poem), poem),
+        design_json = IF(VALUES(updated_at) >= updated_at, VALUES(design_json), design_json),
+        status = IF(VALUES(updated_at) >= updated_at, VALUES(status), status),
+        scheduled_at = IF(VALUES(updated_at) >= updated_at, VALUES(scheduled_at), scheduled_at),
+        unlock_at = IF(VALUES(updated_at) >= updated_at, VALUES(unlock_at), unlock_at),
+        pin_hash = IF(VALUES(updated_at) >= updated_at, VALUES(pin_hash), pin_hash),
+        sent_at = COALESCE(VALUES(sent_at), sent_at),
+        last_email_status = IF(VALUES(updated_at) >= updated_at, VALUES(last_email_status), last_email_status),
+        last_email_error = IF(VALUES(updated_at) >= updated_at, VALUES(last_email_error), last_email_error),
+        open_count = GREATEST(open_count, VALUES(open_count)),
+        first_opened_at = COALESCE(first_opened_at, VALUES(first_opened_at)),
+        last_opened_at = COALESCE(VALUES(last_opened_at), last_opened_at),
+        updated_at = GREATEST(updated_at, VALUES(updated_at))`,
+      [
+        l.id,
+        l.user_id || '',
+        l.share_token,
+        l.title,
+        l.recipient_name,
+        l.recipient_email || '',
+        l.sender_name,
+        l.sender_email || '',
+        l.body,
+        l.poem || '',
+        l.design_json,
+        l.status,
+        l.scheduled_at ?? null,
+        l.unlock_at ?? null,
+        l.pin_hash ?? null,
+        l.sent_at ?? null,
+        l.last_email_status || 'none',
+        l.last_email_error ?? null,
+        Number(l.open_count || 0),
+        l.first_opened_at ?? null,
+        l.last_opened_at ?? null,
+        l.created_at,
+        l.updated_at,
+      ]
+    );
+    merged += 1;
+  }
+
+  const photoRows = sqliteDb
+    .prepare('SELECT * FROM photos')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const p of photoRows) {
+    await pool.execute(
+      `INSERT INTO photos (id, user_id, filename, caption, frame_id, filter_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         caption = VALUES(caption),
+         frame_id = VALUES(frame_id),
+         filter_id = VALUES(filter_id)`,
+      [
+        p.id,
+        p.user_id || '',
+        p.filename,
+        p.caption || '',
+        p.frame_id || 'polaroid',
+        p.filter_id || 'warm',
+        p.created_at,
+      ]
+    );
+    merged += 1;
+  }
+
+  const notifRows = sqliteDb
+    .prepare('SELECT * FROM notifications')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const n of notifRows) {
+    await pool.execute(
+      `INSERT INTO notifications (id, user_id, letter_id, type, title, message, is_read, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE is_read = GREATEST(is_read, VALUES(is_read))`,
+      [
+        n.id,
+        n.user_id || '',
+        n.letter_id ?? null,
+        n.type,
+        n.title,
+        n.message,
+        Number(n.is_read ? 1 : 0),
+        n.created_at,
+      ]
+    );
+    merged += 1;
+  }
+
+  const replyRows = sqliteDb
+    .prepare('SELECT * FROM replies')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const r of replyRows) {
+    await pool.execute(
+      `INSERT IGNORE INTO replies (id, letter_id, author_name, reaction, message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [r.id, r.letter_id, r.author_name, r.reaction, r.message, r.created_at]
+    );
+    merged += 1;
+  }
+
+  const occasionRows = sqliteDb
+    .prepare('SELECT * FROM occasions')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const o of occasionRows) {
+    await pool.execute(
+      `INSERT INTO occasions (id, user_id, title, person_name, date_mmdd, lead_days, notes, last_reminded_year, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         title = VALUES(title),
+         person_name = VALUES(person_name),
+         date_mmdd = VALUES(date_mmdd),
+         lead_days = VALUES(lead_days),
+         notes = VALUES(notes),
+         last_reminded_year = COALESCE(VALUES(last_reminded_year), last_reminded_year)`,
+      [
+        o.id,
+        o.user_id || '',
+        o.title,
+        o.person_name || '',
+        o.date_mmdd,
+        Number(o.lead_days ?? 3),
+        o.notes || '',
+        o.last_reminded_year ?? null,
+        o.created_at,
+      ]
+    );
+    merged += 1;
+  }
+
+  const auditRows = sqliteDb
+    .prepare('SELECT * FROM audit_logs')
+    .all() as Array<Record<string, SQLInputValue>>;
+  for (const a of auditRows) {
+    await pool.execute(
+      `INSERT IGNORE INTO audit_logs (id, action, actor_id, actor_username, target_user_id, target_username, details, ip, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        a.id,
+        a.action,
+        a.actor_id || '',
+        a.actor_username || '',
+        a.target_user_id || '',
+        a.target_username || '',
+        a.details || '',
+        a.ip || '',
+        a.created_at,
+      ]
+    );
+  }
+
+  return merged;
+}
 
 async function connectMariaDbInternal(isBoot: boolean): Promise<boolean> {
   const host = process.env.MARIADB_HOST?.trim();
@@ -372,6 +685,22 @@ async function connectMariaDbInternal(isBoot: boolean): Promise<boolean> {
     await candidatePool.query('SELECT 1');
     await initMariaDbSchema(candidatePool);
 
+    // If writes happened in SQLite while MariaDB was offline, merge them back FIRST!
+    if (isFailoverDirtyPersisted()) {
+      try {
+        const mergedCount = await resyncSqliteToMariaDb(candidatePool);
+        clearFailoverDirty();
+        lastResyncAt = new Date().toISOString();
+        lastResyncCount = mergedCount;
+        console.log(
+          `SQLite-Notbetrieb → MariaDB erfolgreich zurücksynchronisiert (${mergedCount} Datensätze abgeglichen).`
+        );
+      } catch (resyncErr) {
+        console.error('Fehler beim Rück-Sync SQLite → MariaDB:', resyncErr);
+        throw resyncErr;
+      }
+    }
+
     const oldPool = mariaPool;
     mariaPool = candidatePool;
     activeBackend = 'mariadb';
@@ -386,11 +715,9 @@ async function connectMariaDbInternal(isBoot: boolean): Promise<boolean> {
         : `MariaDB (${host}:${port}/${database}) wieder erreichbar – automatisch zurückverbunden.`
     );
 
-    if (isBoot) {
-      void syncMariaDbToSqliteBackup().catch((err) => {
-        console.warn('Initiales SQLite-Backup aus MariaDB übersprungen:', err);
-      });
-    }
+    void syncMariaDbToSqliteBackup().catch((err) => {
+      console.warn('SQLite-Backup-Abgleich aus MariaDB übersprungen:', err);
+    });
     return true;
   } catch (err) {
     if (candidatePool) {
@@ -558,6 +885,9 @@ export function getDatabaseStatus(): DatabaseStatusInfo {
     lastError: mariaLastError,
     lastFailoverAt,
     failoverCount,
+    failoverPendingSync: isFailoverDirtyPersisted(),
+    lastResyncAt,
+    lastResyncCount,
     backupSchedule: getBackupScheduleConfigSync(),
     snapshots: listBackupSnapshots(),
   };
@@ -625,6 +955,9 @@ export async function dbExec(
   }
 
   const res = sqliteDb.prepare(sqliteSql).run(...params);
+  if (process.env.MARIADB_HOST?.trim() && activeBackend === 'sqlite') {
+    markFailoverDirty();
+  }
   return { changes: Number(res.changes || 0) };
 }
 
@@ -655,6 +988,7 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
   let photoRows: RowDataPacket[] = [];
   let notifRows: RowDataPacket[] = [];
   let replyRows: RowDataPacket[] = [];
+  let occasionRows: RowDataPacket[] = [];
 
   try {
     [settingsRows] = await mariaPool.query<RowDataPacket[]>(
@@ -668,6 +1002,7 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
     [photoRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM photos');
     [notifRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM notifications');
     [replyRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM replies');
+    [occasionRows] = await mariaPool.query<RowDataPacket[]>('SELECT * FROM occasions');
   } catch (err) {
     if (isMariaConnectionError(err)) {
       triggerMariaFailover(err);
@@ -678,7 +1013,7 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
   sqliteDb.exec('PRAGMA foreign_keys = OFF; BEGIN TRANSACTION;');
   try {
     sqliteDb.exec(
-      'DELETE FROM replies; DELETE FROM notifications; DELETE FROM photos; DELETE FROM letters; DELETE FROM user_recovery_codes; DELETE FROM users; DELETE FROM settings;'
+      'DELETE FROM replies; DELETE FROM notifications; DELETE FROM occasions; DELETE FROM photos; DELETE FROM letters; DELETE FROM user_recovery_codes; DELETE FROM users; DELETE FROM settings;'
     );
 
     const insSetting = sqliteDb.prepare(
@@ -793,6 +1128,24 @@ export async function syncMariaDbToSqliteBackup(): Promise<{
     );
     for (const r of replyRows) {
       insReply.run(r.id, r.letter_id, r.author_name, r.reaction, r.message, r.created_at);
+    }
+
+    const insOccasion = sqliteDb.prepare(
+      `INSERT OR REPLACE INTO occasions (id, user_id, title, person_name, date_mmdd, lead_days, notes, last_reminded_year, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    for (const o of occasionRows) {
+      insOccasion.run(
+        o.id,
+        o.user_id || '',
+        o.title,
+        o.person_name || '',
+        o.date_mmdd,
+        Number(o.lead_days ?? 3),
+        o.notes || '',
+        o.last_reminded_year ?? null,
+        o.created_at
+      );
     }
 
     sqliteDb.exec('COMMIT; PRAGMA foreign_keys = ON;');
@@ -1534,6 +1887,14 @@ export function parseDesign(jsonStr: string): LetterDesign {
         typeof parsed?.closingText === 'string'
           ? parsed.closingText
           : DEFAULT_DESIGN.closingText,
+      audioAttachment:
+        parsed?.audioAttachment && typeof parsed.audioAttachment.url === 'string'
+          ? parsed.audioAttachment
+          : null,
+      scratchSecret:
+        parsed?.scratchSecret && typeof parsed.scratchSecret.secretText === 'string'
+          ? parsed.scratchSecret
+          : null,
       stickers: Array.isArray(parsed?.stickers) ? parsed.stickers : [],
       envelopeStickers: Array.isArray(parsed?.envelopeStickers)
         ? parsed.envelopeStickers
@@ -1681,3 +2042,80 @@ export async function listNotificationsForUser(
     createdAt: r.created_at,
   }));
 }
+
+interface RawOccasionRow {
+  id: string;
+  user_id: string;
+  title: string;
+  person_name: string;
+  date_mmdd: string;
+  lead_days: number;
+  notes: string;
+  last_reminded_year: number | null;
+  created_at: string;
+}
+
+function mapOccasionRow(row: RawOccasionRow): OccasionRecord {
+  return {
+    id: row.id,
+    title: row.title,
+    personName: row.person_name || '',
+    dateMmDd: row.date_mmdd,
+    leadDays: Number(row.lead_days ?? 3),
+    notes: row.notes || '',
+    lastRemindedYear:
+      row.last_reminded_year !== null && row.last_reminded_year !== undefined
+        ? Number(row.last_reminded_year)
+        : null,
+    createdAt: row.created_at,
+  };
+}
+
+export async function listOccasionsForUser(userId: string): Promise<OccasionRecord[]> {
+  const rows = await dbAll<RawOccasionRow>(
+    'SELECT * FROM occasions WHERE user_id = ? ORDER BY date_mmdd ASC',
+    [userId]
+  );
+  return rows.map(mapOccasionRow);
+}
+
+export async function createOccasion(params: {
+  userId: string;
+  title: string;
+  personName: string;
+  dateMmDd: string;
+  leadDays: number;
+  notes: string;
+}): Promise<OccasionRecord> {
+  const id = crypto.randomUUID();
+  const createdAt = new Date().toISOString();
+  const lead = Math.max(0, Math.min(30, Math.round(params.leadDays)));
+  await dbExec(
+    'INSERT INTO occasions (id, user_id, title, person_name, date_mmdd, lead_days, notes, last_reminded_year, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+    [id, params.userId, params.title, params.personName, params.dateMmDd, lead, params.notes, createdAt]
+  );
+  return {
+    id,
+    title: params.title,
+    personName: params.personName,
+    dateMmDd: params.dateMmDd,
+    leadDays: lead,
+    notes: params.notes,
+    lastRemindedYear: null,
+    createdAt,
+  };
+}
+
+export async function deleteOccasionForUser(id: string, userId: string): Promise<boolean> {
+  const res = await dbExec('DELETE FROM occasions WHERE id = ? AND user_id = ?', [id, userId]);
+  return res.changes > 0;
+}
+
+export async function listAllOccasionsRaw(): Promise<RawOccasionRow[]> {
+  return dbAll<RawOccasionRow>('SELECT * FROM occasions', []);
+}
+
+export async function markOccasionReminded(id: string, year: number): Promise<void> {
+  await dbExec('UPDATE occasions SET last_reminded_year = ? WHERE id = ?', [year, id]);
+}
+

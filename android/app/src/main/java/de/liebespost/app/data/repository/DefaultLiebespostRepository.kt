@@ -9,9 +9,11 @@ import de.liebespost.app.data.model.HealthStatus
 import de.liebespost.app.data.model.Letter
 import de.liebespost.app.data.model.LetterDesign
 import de.liebespost.app.data.model.LetterDraftRequest
+import de.liebespost.app.data.model.LetterReply
 import de.liebespost.app.data.model.LetterStatus
 import de.liebespost.app.data.model.LocalDraft
 import de.liebespost.app.data.model.LovePhoto
+import de.liebespost.app.data.model.NotificationItem
 import de.liebespost.app.data.model.PhotoUploadRequest
 import de.liebespost.app.data.model.PoemRequest
 import de.liebespost.app.data.model.PoemResult
@@ -496,6 +498,45 @@ class DefaultLiebespostRepository(
             }
         }
 
+    override suspend fun getNotifications(): AppResult<List<NotificationItem>> =
+        withContext(Dispatchers.IO) {
+            try {
+                val response = apiClientFactory.createApi().listNotifications()
+                if (response.isSuccessful) {
+                    val items = response.body()?.notifications.orEmpty().map {
+                        NotificationItem(
+                            id = it.id,
+                            letterId = it.letterId,
+                            type = it.type,
+                            title = it.title,
+                            message = it.message,
+                            isRead = it.isRead,
+                            createdAt = it.createdAt,
+                        )
+                    }
+                    AppResult.Success(items)
+                } else {
+                    mapHttpError(response)
+                }
+            } catch (t: Throwable) {
+                mapNetworkError(t)
+            }
+        }
+
+    override suspend fun markAllNotificationsRead(): AppResult<Unit> =
+        withContext(Dispatchers.IO) {
+            try {
+                val response = apiClientFactory.createApi().markAllNotificationsRead()
+                if (response.isSuccessful) {
+                    AppResult.Success(Unit)
+                } else {
+                    mapHttpError(response)
+                }
+            } catch (t: Throwable) {
+                mapNetworkError(t)
+            }
+        }
+
     private fun clearLocalAuth() {
         cookieJar.clearAll()
         sessionPreferences.clearSession()
@@ -609,6 +650,16 @@ class DefaultLiebespostRepository(
             updatedAt = updatedAt,
             shareUrl = shareUrl,
             photos = photos.map { it.toDomain(baseUrl) },
+            replies = replies.map {
+                LetterReply(
+                    id = it.id,
+                    letterId = it.letterId,
+                    authorName = it.authorName,
+                    reaction = it.reaction,
+                    message = it.message,
+                    createdAt = it.createdAt,
+                )
+            },
         )
     }
 }

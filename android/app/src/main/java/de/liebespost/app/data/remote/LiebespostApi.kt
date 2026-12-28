@@ -71,4 +71,11 @@ interface LiebespostApi {
 
     @POST("api/ai/spellcheck")
     suspend fun spellcheck(@Body request: SpellcheckRequestDto): Response<SpellcheckResponseDto>
+
+    // Notifications (partner opens, replies & occasion reminders)
+    @GET("api/notifications")
+    suspend fun listNotifications(): Response<NotificationsListResponseDto>
+
+    @POST("api/notifications/read-all")
+    suspend fun markAllNotificationsRead(): Response<OkResponseDto>
 }

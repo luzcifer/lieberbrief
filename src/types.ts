@@ -58,6 +58,16 @@ export interface BackupSnapshotInfo {
   createdAt: string;
 }
 
+export interface LocalLlmStatusInfo {
+  state: 'sleeping' | 'starting' | 'running' | 'unavailable';
+  providerMode: 'auto' | 'local' | 'gemini';
+  geminiConfigured: boolean;
+  threads: number;
+  idleTimeoutSec: number;
+  lastUsedAt: string | null;
+  lastError: string | null;
+}
+
 export interface DatabaseStatusInfo {
   active: 'mariadb' | 'sqlite';
   mariadbConfigured: boolean;
@@ -67,6 +77,9 @@ export interface DatabaseStatusInfo {
   lastError: string | null;
   lastFailoverAt?: string | null;
   failoverCount?: number;
+  failoverPendingSync?: boolean;
+  lastResyncAt?: string | null;
+  lastResyncCount?: number;
   backupSchedule?: BackupScheduleConfig;
   snapshots?: BackupSnapshotInfo[];
 }
@@ -78,6 +91,22 @@ export interface PlacedSticker {
   y: number; // percentage 0..100
   scale: number;
   rotation: number;
+}
+
+export interface AudioAttachment {
+  id: string;
+  url: string;
+  title: string;
+  kind: 'voice' | 'music';
+  mimeType: string;
+  durationSec?: number;
+}
+
+export interface ScratchSecret {
+  enabled: boolean;
+  label: string;
+  secretText: string;
+  theme?: 'gold' | 'rose' | 'midnight';
 }
 
 export interface LetterDesign {
@@ -92,6 +121,8 @@ export interface LetterDesign {
   sealInitials: string;
   fontStyle: FontStyleId;
   closingText?: string;
+  audioAttachment?: AudioAttachment | null;
+  scratchSecret?: ScratchSecret | null;
   stickers: PlacedSticker[];
   envelopeStickers: PlacedSticker[];
   photoIds: string[];
@@ -184,10 +215,21 @@ export interface PublicOpenedLetter {
 export interface NotificationRecord {
   id: string;
   letterId: string | null;
-  type: 'letter_opened' | 'letter_sent' | 'partner_reply' | 'delivery_error';
+  type: 'letter_opened' | 'letter_sent' | 'partner_reply' | 'delivery_error' | 'occasion_reminder';
   title: string;
   message: string;
   isRead: boolean;
+  createdAt: string;
+}
+
+export interface OccasionRecord {
+  id: string;
+  title: string;
+  personName: string;
+  dateMmDd: string; // MM-DD (recurring yearly)
+  leadDays: number; // remind N days ahead (0..30)
+  notes: string;
+  lastRemindedYear: number | null;
   createdAt: string;
 }
 
@@ -201,6 +243,7 @@ export interface AppSettingsResponse {
   gmailNotice: string;
   remainingRecoveryCodes: number;
   database: DatabaseStatusInfo;
+  localLlm?: LocalLlmStatusInfo;
   smtp: {
     source: 'env' | 'db' | 'none';
     configured: boolean;

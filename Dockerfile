@@ -34,7 +34,7 @@ RUN npm install --include=dev --no-audit --no-fund --legacy-peer-deps
 
 COPY . .
 RUN npm run build \
-  && mkdir -p /app/data/uploads /app/data/models \
+  && mkdir -p /app/data/uploads /app/data/audio /app/data/backups /app/data/models \
   && chmod +x /app/docker-entrypoint.sh \
   && chmod -R a+rX /app/package.json /app/server.ts /app/server /app/src /app/dist \
   && chown -R node:node /app/data
@@ -46,8 +46,9 @@ ENV AI_PROVIDER=auto
 ENV LOCAL_LLM_URL=http://127.0.0.1:8080
 ENV LOCAL_LLM_PORT=8080
 ENV LOCAL_LLM_MODEL_PATH=/opt/models/gemma-3-4b-it-Q4_K_M.gguf
-ENV LOCAL_LLM_THREADS=4
-ENV LOCAL_LLM_CTX=4096
+ENV LOCAL_LLM_THREADS=2
+ENV LOCAL_LLM_CTX=2048
+ENV LOCAL_LLM_IDLE_TIMEOUT_SEC=300
 
 USER node
 

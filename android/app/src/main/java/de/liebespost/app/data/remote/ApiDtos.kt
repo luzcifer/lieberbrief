@@ -1,7 +1,9 @@
 package de.liebespost.app.data.remote
 
+import de.liebespost.app.data.model.AudioAttachment
 import de.liebespost.app.data.model.LetterDesign
 import de.liebespost.app.data.model.PlacedSticker
+import de.liebespost.app.data.model.ScratchSecret
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -99,6 +101,8 @@ data class LetterDesignDto(
     val stickers: List<PlacedSticker> = emptyList(),
     val envelopeStickers: List<PlacedSticker> = emptyList(),
     val photoIds: List<String> = emptyList(),
+    val audioAttachment: AudioAttachment? = null,
+    val scratchSecret: ScratchSecret? = null,
 ) {
     fun toDomain(): LetterDesign = LetterDesign(
         themeId = themeId,
@@ -115,6 +119,8 @@ data class LetterDesignDto(
         stickers = stickers,
         envelopeStickers = envelopeStickers,
         photoIds = photoIds,
+        audioAttachment = audioAttachment,
+        scratchSecret = scratchSecret,
     )
 
     companion object {
@@ -133,9 +139,38 @@ data class LetterDesignDto(
             stickers = design.stickers,
             envelopeStickers = design.envelopeStickers,
             photoIds = design.photoIds,
+            audioAttachment = design.audioAttachment,
+            scratchSecret = design.scratchSecret,
         )
     }
 }
+
+@Serializable
+data class LetterReplyDto(
+    val id: String,
+    val letterId: String = "",
+    val authorName: String = "",
+    val reaction: String = "♥",
+    val message: String = "",
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class NotificationDto(
+    val id: String,
+    val letterId: String = "",
+    val type: String = "letter_opened",
+    val title: String = "",
+    val message: String = "",
+    val isRead: Boolean = false,
+    val createdAt: String? = null,
+)
+
+@Serializable
+data class NotificationsListResponseDto(
+    val notifications: List<NotificationDto> = emptyList(),
+    val unreadCount: Int = 0,
+)
 
 @Serializable
 data class LetterRecordDto(
@@ -162,6 +197,7 @@ data class LetterRecordDto(
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val photos: List<LovePhotoDto> = emptyList(),
+    val replies: List<LetterReplyDto> = emptyList(),
 )
 
 @Serializable

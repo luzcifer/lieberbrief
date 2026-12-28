@@ -1,5 +1,11 @@
 import { GoogleGenAI } from '@google/genai';
 import type { SpellcheckIssue, SpellcheckResult } from '../src/types.ts';
+import {
+  ensureLocalLlmReady,
+  getLocalLlmBaseUrl,
+  runSerializedLocalInference,
+  touchLocalLlmUsage,
+} from './localLlm.ts';
 
 export interface PoemRequestInput {
   partnerName: string;
@@ -28,12 +34,6 @@ function getAiProviderMode(): AiProviderMode {
   return 'auto';
 }
 
-function getLocalLlmBaseUrl(): string {
-  return (process.env.LOCAL_LLM_URL || 'http://127.0.0.1:8080')
-    .trim()
-    .replace(/\/+$/, '');
-}
-
 function extractJsonObject(rawText: string): string {
   const trimmed = rawText.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
@@ -52,49 +52,55 @@ async function callLocalGemmaJson(
   maxTokens = 700,
   temperature = 0.75
 ): Promise<string> {
-  const url = `${getLocalLlmBaseUrl()}/v1/chat/completions`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120_000);
+  return runSerializedLocalInference(async () => {
+    await ensureLocalLlmReady();
+    touchLocalLlmUsage();
 
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'gemma-3-4b-it',
-        messages: [
-          { role: 'system', content: systemInstruction },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature,
-        max_tokens: maxTokens,
-        response_format: { type: 'json_object' },
-      }),
-      signal: controller.signal,
-    });
+    const url = `${getLocalLlmBaseUrl()}/v1/chat/completions`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 120_000);
 
-    if (!res.ok) {
-      throw new Error(`Lokales Gemma-Modell antwortete mit HTTP ${res.status}.`);
-    }
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'gemma-3-4b-it',
+          messages: [
+            { role: 'system', content: systemInstruction },
+            { role: 'user', content: userPrompt },
+          ],
+          temperature,
+          max_tokens: maxTokens,
+          response_format: { type: 'json_object' },
+        }),
+        signal: controller.signal,
+      });
 
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
-    };
-    const content = data.choices?.[0]?.message?.content?.trim();
-    if (!content) {
-      throw new Error('Das lokale Gemma-Modell hat keinen Text zurückgegeben.');
+      if (!res.ok) {
+        throw new Error(`Lokales Gemma-Modell antwortete mit HTTP ${res.status}.`);
+      }
+
+      const data = (await res.json()) as {
+        choices?: Array<{ message?: { content?: string } }>;
+      };
+      const content = data.choices?.[0]?.message?.content?.trim();
+      if (!content) {
+        throw new Error('Das lokale Gemma-Modell hat keinen Text zurückgegeben.');
+      }
+      touchLocalLlmUsage();
+      return content;
+    } catch (err) {
+      if ((err as { name?: string })?.name === 'AbortError') {
+        throw new Error(
+          'Das lokale Gemma-Modell hat zu lange gebraucht (Timeout nach 120 Sekunden).'
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return content;
-  } catch (err) {
-    if ((err as { name?: string })?.name === 'AbortError') {
-      throw new Error(
-        'Das lokale Gemma-Modell hat zu lange gebraucht (Timeout nach 120 Sekunden).'
-      );
-    }
-    throw err;
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 async function generatePoemWithGemini(
@@ -179,19 +185,19 @@ export async function generateLovePoem(
   } else if (mode === 'gemini') {
     rawText = await generatePoemWithGemini(systemInstruction, prompt);
   } else {
-    // auto: prefer local Gemma 3 4B, fall back to Gemini API if configured
-    try {
-      rawText = await callLocalGemmaJson(systemInstruction, prompt, 700, 0.78);
-    } catch (localErr) {
-      if (process.env.GEMINI_API_KEY) {
-        console.warn(
-          '[ai] Lokales Gemma nicht erreichbar, nutze Gemini-Fallback:',
-          localErr instanceof Error ? localErr.message : localErr
-        );
+    // auto: prefer Gemini API when configured (0% NAS CPU), otherwise wake CPU-throttled local Gemma on demand
+    if (process.env.GEMINI_API_KEY) {
+      try {
         rawText = await generatePoemWithGemini(systemInstruction, prompt);
-      } else {
-        throw localErr;
+      } catch (geminiErr) {
+        console.warn(
+          '[ai] Gemini API nicht erreichbar, nutze lokales On-Demand-Gemma:',
+          geminiErr instanceof Error ? geminiErr.message : geminiErr
+        );
+        rawText = await callLocalGemmaJson(systemInstruction, prompt, 700, 0.78);
       }
+    } else {
+      rawText = await callLocalGemmaJson(systemInstruction, prompt, 700, 0.78);
     }
   }
 
@@ -300,7 +306,6 @@ export async function checkLetterSpelling(params: {
   } else if (mode === 'gemini') {
     rawText = await spellcheckWithGemini(systemInstruction, prompt);
   } else {
-    // auto: prefer Gemini for higher German spellcheck accuracy if configured, else local Gemma
     if (process.env.GEMINI_API_KEY) {
       try {
         rawText = await spellcheckWithGemini(systemInstruction, prompt);

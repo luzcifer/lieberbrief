@@ -532,4 +532,12 @@ fun LetterDesign.sanitized(): LetterDesign = copy(
     stickers = stickers.take(24).map { it.sanitized() },
     envelopeStickers = envelopeStickers.take(24).map { it.sanitized() },
     photoIds = photoIds.take(6).map { it.take(80) },
+    audioAttachment = audioAttachment,
+    scratchSecret = scratchSecret?.let { s ->
+        s.copy(
+            label = s.label.take(100),
+            secretText = s.secretText.take(600),
+            theme = if (s.theme in setOf("gold", "rose", "midnight")) s.theme else "gold",
+        )
+    },
 )

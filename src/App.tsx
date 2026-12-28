@@ -14,6 +14,7 @@ import type {
   LetterRecord,
   LovePhoto,
   NotificationRecord,
+  OccasionRecord,
   ThemeId,
 } from './types.ts';
 
@@ -41,6 +42,7 @@ function PrivateAtelierApp() {
   const [letters, setLetters] = useState<LetterRecord[]>([]);
   const [photos, setPhotos] = useState<LovePhoto[]>([]);
   const [notifications, setNotifications] = useState<NotificationRecord[]>([]);
+  const [occasions, setOccasions] = useState<OccasionRecord[]>([]);
   const [settings, setSettings] = useState<AppSettingsResponse | null>(null);
   const [editingLetter, setEditingLetter] = useState<LetterRecord | null>(null);
 
@@ -66,15 +68,17 @@ function PrivateAtelierApp() {
 
   const loadWorkspaceData = useCallback(async () => {
     try {
-      const [lettersRes, photosRes, notifRes, settingsRes] = await Promise.all([
+      const [lettersRes, photosRes, notifRes, settingsRes, occasionsRes] = await Promise.all([
         api.listLetters(),
         api.listPhotos(),
         api.listNotifications(),
         api.getSettings(),
+        api.listOccasions().catch(() => ({ occasions: [] as OccasionRecord[] })),
       ]);
       setLetters(lettersRes.letters);
       setPhotos(photosRes.photos);
       setNotifications(notifRes.notifications);
+      setOccasions(occasionsRes.occasions);
       setSettings(settingsRes);
       if (settingsRes.preferredTheme) {
         applyTheme(settingsRes.preferredTheme);
@@ -143,6 +147,7 @@ function PrivateAtelierApp() {
     setLetters([]);
     setPhotos([]);
     setNotifications([]);
+    setOccasions([]);
     setSettings(null);
     setEditingLetter(null);
     setAuthStatus((prev) =>
@@ -153,6 +158,32 @@ function PrivateAtelierApp() {
   const handleStartNewLetter = () => {
     setEditingLetter(null);
     setActiveTab('editor');
+  };
+
+  const handleDuplicateLetter = (letter: LetterRecord) => {
+    const clonedDesign = JSON.parse(JSON.stringify(letter.design));
+    setEditingLetter({
+      ...letter,
+      id: '',
+      shareToken: '',
+      title: letter.title.endsWith('(Kopie)') ? letter.title : `${letter.title} (Kopie)`,
+      design: clonedDesign,
+      status: 'draft',
+      scheduledAt: null,
+      unlockAt: null,
+      hasPin: false,
+      sentAt: null,
+      lastEmailStatus: 'none',
+      lastEmailError: null,
+      openCount: 0,
+      firstOpenedAt: null,
+      lastOpenedAt: null,
+      replies: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    setActiveTab('editor');
+    showToast('Brief als neue Vorlage dupliziert – du kannst ihn jetzt anpassen.');
   };
 
   const handleAttachPhotoToNewLetter = (photoId: string) => {
@@ -360,7 +391,7 @@ function PrivateAtelierApp() {
 
       {/* Secondary Mobile Nav + Calm Workspace Theme/Lock Strip */}
       <div
-        className="border-b"
+        className="border-b no-print"
         style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
       >
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
@@ -434,11 +465,14 @@ function PrivateAtelierApp() {
           <MailboxView
             letters={letters}
             notifications={notifications}
+            occasions={occasions}
+            onOccasionsChange={setOccasions}
             onNewLetter={handleStartNewLetter}
             onEditLetter={(letter) => {
               setEditingLetter(letter);
               setActiveTab('editor');
             }}
+            onDuplicateLetter={handleDuplicateLetter}
             onDeleteLetter={handleDeleteLetter}
             onOpenEmailPreview={handleOpenEmailPreview}
             onMarkAllNotificationsRead={handleMarkAllRead}
@@ -538,7 +572,7 @@ function PrivateAtelierApp() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg border shadow-lg text-xs font-medium"
+          className="no-print fixed bottom-5 right-5 z-50 max-w-sm px-4 py-3 rounded-lg border shadow-lg text-xs font-medium"
           style={{
             backgroundColor: 'var(--card)',
             borderColor: 'var(--accent)',

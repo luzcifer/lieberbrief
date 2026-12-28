@@ -2,11 +2,13 @@ import {
   Check,
   Clock,
   Copy,
+  Cpu,
   Database,
   Download,
   KeyRound,
   Lock,
   Mail,
+  Moon,
   RefreshCw,
   Send,
   ShieldCheck,
@@ -110,6 +112,7 @@ export function SettingsView({
   const [saving, setSaving] = useState(false);
   const [testingMail, setTestingMail] = useState(false);
   const [syncingBackup, setSyncingBackup] = useState(false);
+  const [sleepingLlm, setSleepingLlm] = useState(false);
   const [downloadingBackup, setDownloadingBackup] = useState<string | null>(null);
   const [adminBusyUserId, setAdminBusyUserId] = useState<string | null>(null);
   const [resetResult, setResetResult] = useState<{
@@ -246,6 +249,22 @@ export function SettingsView({
       );
     } finally {
       setDownloadingBackup(null);
+    }
+  };
+
+  const handleSleepLocalLlm = async () => {
+    setSleepingLlm(true);
+    setErrorMsg(null);
+    try {
+      const res = await api.sleepLocalLlm();
+      if (settings) {
+        onSettingsUpdated({ ...settings, localLlm: res.localLlm });
+      }
+      onShowToast('Lokale KI wurde in den Schlafmodus versetzt (0 % CPU/RAM).');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'KI konnte nicht gestoppt werden.');
+    } finally {
+      setSleepingLlm(false);
     }
   };
 
@@ -1151,6 +1170,16 @@ export function SettingsView({
               )}
             </p>
           ) : null}
+          <p>
+            Automatischer Rück-Sync (SQLite → MariaDB):{' '}
+            <strong style={{ color: 'var(--ink)' }}>
+              {settings?.database.failoverPendingSync
+                ? 'Änderungen vorgemerkt – werden bei MariaDB-Rückkehr automatisch übertragen'
+                : settings?.database.lastResyncAt
+                  ? `Zuletzt synchronisiert am ${new Date(settings.database.lastResyncAt).toLocaleString('de-DE')} (${settings.database.lastResyncCount ?? 0} Datensätze)`
+                  : 'Aktiv & synchron'}
+            </strong>
+          </p>
           {settings?.database.lastError && (
             <p className="text-red-600 dark:text-red-400">
               MariaDB-Hinweis: {settings.database.lastError}
@@ -1201,8 +1230,8 @@ export function SettingsView({
                     }}
                   >
                     <option value="daily">Täglich (feste Uhrzeit)</option>
-                    <option value="every6h">Alle 6 Stunden</option>
-                    <option value="every12h">Alle 12 Stunden</option>
+                    <option value="6h">Alle 6 Stunden</option>
+                    <option value="12h">Alle 12 Stunden</option>
                     <option value="weekly">Wöchentlich (sonntags)</option>
                   </select>
                 </div>
@@ -1334,6 +1363,85 @@ export function SettingsView({
           </>
         )}
       </section>
+
+      {/* CPU-Friendly Local AI (Gemma 3 4B On-Demand) Status */}
+      {settings?.localLlm && (
+        <section
+          className="rounded-xl border p-6 space-y-4"
+          style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <Cpu className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <h2 className="font-display text-2xl font-medium">
+                  KI-Engine &amp; NAS-CPU-Schutz
+                </h2>
+              </div>
+              <p className="text-xs mt-1" style={{ color: 'var(--ink-muted)' }}>
+                Das lokale Gemma-Modell startet nur bei Bedarf mit niedriger Priorität (nice,
+                max. {settings.localLlm.threads} Threads, ohne Idle-Spinning) und legt sich nach{' '}
+                {Math.round(settings.localLlm.idleTimeoutSec / 60)} Minuten automatisch wieder
+                schlafen (0 % CPU &amp; RAM im Leerlauf).
+              </p>
+            </div>
+            {isAdmin && settings.localLlm.state !== 'sleeping' && settings.localLlm.state !== 'unavailable' && (
+              <button
+                type="button"
+                disabled={sleepingLlm}
+                onClick={handleSleepLocalLlm}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border text-xs font-medium disabled:opacity-50 cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-strong)',
+                  backgroundColor: 'var(--surface)',
+                  color: 'var(--ink)',
+                }}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                {sleepingLlm ? 'Beende …' : 'KI jetzt schlafen legen'}
+              </button>
+            )}
+          </div>
+
+          <div
+            className="rounded-lg border p-4 text-xs space-y-1.5"
+            style={{
+              backgroundColor: 'var(--surface)',
+              borderColor: 'var(--border)',
+              color: 'var(--ink-muted)',
+            }}
+          >
+            <p>
+              Lokales Modell:{' '}
+              <strong style={{ color: 'var(--ink)' }}>
+                {settings.localLlm.state === 'sleeping'
+                  ? 'Schlafmodus (0 % CPU/RAM – startet automatisch bei Anfrage)'
+                  : settings.localLlm.state === 'starting'
+                    ? 'Wird gerade geladen …'
+                    : settings.localLlm.state === 'running'
+                      ? `Aktiv (${settings.localLlm.threads} Threads, Auto-Sleep nach ${Math.round(settings.localLlm.idleTimeoutSec / 60)} Min.)`
+                      : 'Nicht installiert (nutzt Cloud-KI oder lokale Vorlagen)'}
+              </strong>
+            </p>
+            <p>
+              Cloud-Entlastung (Gemini API):{' '}
+              <strong style={{ color: 'var(--ink)' }}>
+                {settings.localLlm.geminiConfigured
+                  ? 'Aktiv (entlastet deine NAS-CPU auf 0 %)'
+                  : 'Nicht konfiguriert – nutzt lokales Modell im Sparmodus'}
+              </strong>
+            </p>
+            {settings.localLlm.lastUsedAt && (
+              <p>
+                Zuletzt genutzt:{' '}
+                <strong style={{ color: 'var(--ink)' }}>
+                  {new Date(settings.localLlm.lastUsedAt).toLocaleString('de-DE')}
+                </strong>
+              </p>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Password Change */}
       <section

@@ -74,6 +74,14 @@ val DefaultLetterThemes = listOf(
     ),
 )
 
+data class NotificationUi(
+    val id: String,
+    val title: String,
+    val message: String,
+    val isRead: Boolean,
+    val createdAtLabel: String = "",
+)
+
 data class LetterSummaryUi(
     val id: String,
     val title: String,
@@ -90,6 +98,11 @@ data class LetterSummaryUi(
     val updatedAtLabel: String = "",
     val scheduledAtIso: String? = null,
     val scheduledAtLabel: String? = null,
+    val latestReplyAuthor: String? = null,
+    val latestReplyReaction: String? = null,
+    val latestReplyMessage: String? = null,
+    val hasAudio: Boolean = false,
+    val hasScratchSecret: Boolean = false,
 )
 
 data class AuthUiState(
@@ -110,6 +123,9 @@ data class HomeUiState(
     val drafts: List<LetterSummaryUi> = emptyList(),
     val sent: List<LetterSummaryUi> = emptyList(),
     val localDrafts: List<LetterSummaryUi> = emptyList(),
+    val notifications: List<NotificationUi> = emptyList(),
+    val unreadNotificationCount: Int = 0,
+    val searchQuery: String = "",
     val isLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val connectionStatus: ConnectionStatus = ConnectionStatus.UNKNOWN,

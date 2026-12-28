@@ -8,16 +8,21 @@ import {
   Image as ImageIcon,
   Lock,
   Mail,
+  Mic,
+  Music,
+  Printer,
   RotateCcw,
   RotateCw,
   Send,
   Sparkles,
   SpellCheck,
+  Square,
   Stamp,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BACKGROUNDS,
   DESIGN_PRESETS,
@@ -183,6 +188,25 @@ export function LetterEditorView({
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [stickerFilter, setStickerFilter] = useState<'Alle' | StickerCategory>('Alle');
 
+  // Auto-save tracking
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null);
+  const syncedLetterKeyRef = useRef<string>(
+    `${letter?.id || 'new'}::${letter?.updatedAt || ''}`
+  );
+  const lastSavedDigestRef = useRef<string>('');
+  const autoSaveInFlightRef = useRef(false);
+
+  // Voice recording & audio upload state
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [audioError, setAudioError] = useState<string | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordingTimerRef = useRef<number | null>(null);
+  const recordingSecRef = useRef(0);
+
   const CLOSING_PRESETS = [
     'In Liebe & Leidenschaft,',
     'In ewiger Liebe,',
@@ -224,8 +248,12 @@ export function LetterEditorView({
     onShowToast('Korrekturen wurden in deinen Brief übernommen.');
   };
 
-  // Sync when switching which letter is being edited
+  // Sync only when switching to a different letter (or duplicate), never on our own auto-save
   useEffect(() => {
+    const incomingKey = `${letter?.id || 'new'}::${letter?.updatedAt || ''}`;
+    if (incomingKey === syncedLetterKeyRef.current) return;
+    syncedLetterKeyRef.current = incomingKey;
+
     setLetterId(letter?.id || null);
     setShareToken(letter?.shareToken || null);
     setTitle(letter?.title || '');
@@ -254,7 +282,20 @@ export function LetterEditorView({
     setSpellResult(null);
     setSpellError(null);
     setErrorMsg(null);
+    setAutoSaveStatus('idle');
+    setLastAutoSavedAt(null);
+    lastSavedDigestRef.current = '';
   }, [letter?.id, letter?.updatedAt]);
+
+  // Clean up any active microphone stream on unmount
+  useEffect(() => {
+    return () => {
+      if (recordingTimerRef.current) window.clearInterval(recordingTimerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+        mediaRecorderRef.current.stop();
+      }
+    };
+  }, []);
 
   const attachedPhotos = photos.filter((p) => design.photoIds.includes(p.id));
   const activeStamp = getStampById(design.stampId);
@@ -386,8 +427,24 @@ export function LetterEditorView({
     }
   };
 
-  const persistLetter = async (): Promise<LetterRecord | null> => {
-    setErrorMsg(null);
+  const buildSaveDigest = () =>
+    JSON.stringify({
+      title,
+      recipientName,
+      recipientEmail,
+      senderName,
+      senderEmail,
+      body,
+      poem,
+      design,
+      deliveryMode,
+      scheduledAt,
+      unlockAt,
+      activeTheme,
+    });
+
+  const persistLetter = async (silent = false): Promise<LetterRecord | null> => {
+    if (!silent) setErrorMsg(null);
     const payload = {
       title: title.trim() || 'Für meinen Lieblingsmenschen',
       recipientName: recipientName.trim() || 'Schatz',
@@ -406,30 +463,196 @@ export function LetterEditorView({
       clearPin,
     };
 
-    if (!letterId) {
-      const res = await api.createLetter(payload);
-      setLetterId(res.letter.id);
-      setShareToken(res.letter.shareToken);
-      setHasPin(res.letter.hasPin);
+    const res = !letterId
+      ? await api.createLetter(payload)
+      : await api.updateLetter(letterId, payload);
+
+    syncedLetterKeyRef.current = `${res.letter.id}::${res.letter.updatedAt}`;
+    lastSavedDigestRef.current = buildSaveDigest();
+    setLetterId(res.letter.id);
+    setShareToken(res.letter.shareToken);
+    setHasPin(res.letter.hasPin);
+    if (!silent) {
       setPinInput('');
       setClearPin(false);
-      onSaved(res.letter);
-      return res.letter;
+    }
+    onSaved(res.letter);
+    setLastAutoSavedAt(
+      new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' }).format(new Date())
+    );
+    setAutoSaveStatus('saved');
+    return res.letter;
+  };
+
+  // Debounced auto-save every 3.5 seconds when content or design changes
+  useEffect(() => {
+    const hasContent = Boolean(title.trim() || body.trim() || poem.trim());
+    if (!hasContent || saving || sending || showSendModal) return;
+
+    const currentDigest = buildSaveDigest();
+    if (!lastSavedDigestRef.current) {
+      // Seed initial snapshot so opening an existing letter does not immediately trigger a save
+      lastSavedDigestRef.current = currentDigest;
+      return;
+    }
+    if (currentDigest === lastSavedDigestRef.current) return;
+
+    const timer = window.setTimeout(async () => {
+      if (autoSaveInFlightRef.current || saving || sending) return;
+      autoSaveInFlightRef.current = true;
+      setAutoSaveStatus('saving');
+      try {
+        await persistLetter(true);
+      } catch {
+        setAutoSaveStatus('idle');
+      } finally {
+        autoSaveInFlightRef.current = false;
+      }
+    }, 3500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    title,
+    recipientName,
+    recipientEmail,
+    senderName,
+    senderEmail,
+    body,
+    poem,
+    design,
+    deliveryMode,
+    scheduledAt,
+    unlockAt,
+    activeTheme,
+    saving,
+    sending,
+    showSendModal,
+  ]);
+
+  const handleStartVoiceRecording = async () => {
+    setAudioError(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setAudioError('Dein Browser unterstützt keine direkte Mikrofon-Aufnahme – du kannst stattdessen eine Audiodatei hochladen.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      recordingSecRef.current = 0;
+      setRecordingSec(0);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (recordingTimerRef.current) {
+          window.clearInterval(recordingTimerRef.current);
+          recordingTimerRef.current = null;
+        }
+        setIsRecording(false);
+        const blob = new Blob(audioChunksRef.current, {
+          type: recorder.mimeType || 'audio/webm',
+        });
+        if (blob.size < 500) return;
+
+        setUploadingAudio(true);
+        try {
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Audio konnte nicht gelesen werden.'));
+            reader.readAsDataURL(blob);
+          });
+          const res = await api.uploadAudio({
+            audioDataUrl: dataUrl,
+            title: 'Persönliche Sprachnachricht',
+            kind: 'voice',
+            durationSec: recordingSecRef.current,
+          });
+          updateDesign({ audioAttachment: res.audio });
+          onShowToast('Sprachnachricht wurde dem Brief beigelegt.');
+        } catch (err) {
+          setAudioError(
+            err instanceof Error ? err.message : 'Sprachnachricht konnte nicht hochgeladen werden.'
+          );
+        } finally {
+          setUploadingAudio(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+      recordingTimerRef.current = window.setInterval(() => {
+        recordingSecRef.current += 1;
+        setRecordingSec(recordingSecRef.current);
+        if (recordingSecRef.current >= 120) {
+          recorder.stop();
+        }
+      }, 1000);
+    } catch {
+      setAudioError('Mikrofon-Zugriff wurde verweigert oder kein Mikrofon gefunden.');
+    }
+  };
+
+  const handleStopVoiceRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+  };
+
+  const handleAudioFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAudioError(null);
+    if (file.size > 8 * 1024 * 1024) {
+      setAudioError('Die Audiodatei ist größer als 8 MB. Bitte wähle einen kürzeren Ausschnitt.');
+      return;
+    }
+    setUploadingAudio(true);
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
+        reader.readAsDataURL(file);
+      });
+      const cleanTitle = file.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'Musik-Gruß';
+      const res = await api.uploadAudio({
+        audioDataUrl: dataUrl,
+        title: cleanTitle,
+        kind: 'music',
+      });
+      updateDesign({ audioAttachment: res.audio });
+      onShowToast(`Audiodatei „${res.audio.title}“ dem Brief beigelegt.`);
+    } catch (err) {
+      setAudioError(
+        err instanceof Error ? err.message : 'Audiodatei konnte nicht hochgeladen werden.'
+      );
+    } finally {
+      setUploadingAudio(false);
+    }
+  };
+
+  const handlePrintLetter = () => {
+    if (previewMode !== 'letter') {
+      setPreviewMode('letter');
+      window.setTimeout(() => window.print(), 120);
     } else {
-      const res = await api.updateLetter(letterId, payload);
-      setShareToken(res.letter.shareToken);
-      setHasPin(res.letter.hasPin);
-      setPinInput('');
-      setClearPin(false);
-      onSaved(res.letter);
-      return res.letter;
+      window.print();
     }
   };
 
   const handleSaveDraft = async () => {
     setSaving(true);
     try {
-      await persistLetter();
+      await persistLetter(false);
       onShowToast('Entwurf wurde im Postkasten gespeichert.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
@@ -519,7 +742,7 @@ export function LetterEditorView({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
       {/* LEFT STAGE: Live Letter & Envelope Preview */}
       <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="no-print flex flex-wrap items-center justify-between gap-3">
           <div
             className="inline-flex items-center p-1 rounded-lg border"
             style={{ backgroundColor: 'var(--surface)', borderColor: 'var(--border)' }}
@@ -558,10 +781,24 @@ export function LetterEditorView({
             </button>
           </div>
 
-          <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
-            {activeStickerList.length > 0 && (
-              <span>Tipp: Sticker anklicken zum Verschieben &amp; Drehen</span>
+          <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color: 'var(--ink-muted)' }}>
+            {autoSaveStatus === 'saving' && <span>Speichert Entwurf …</span>}
+            {autoSaveStatus === 'saved' && lastAutoSavedAt && (
+              <span>Automatisch gespeichert ({lastAutoSavedAt})</span>
             )}
+            <button
+              type="button"
+              onClick={handlePrintLetter}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap cursor-pointer"
+              style={{
+                borderColor: 'var(--border)',
+                backgroundColor: 'var(--card)',
+                color: 'var(--ink)',
+              }}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Als PDF drucken
+            </button>
             {shareUrl && (
               <a
                 href={`/brief/${shareToken}`}
@@ -596,7 +833,7 @@ export function LetterEditorView({
 
         {shareUrl && (
           <div
-            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg border text-sm"
+            className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg border text-sm"
             style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
           >
             <div className="min-w-0 flex-1">
@@ -635,7 +872,7 @@ export function LetterEditorView({
 
       {/* RIGHT ATELIER CONTROLS */}
       <div
-        className="lg:col-span-5 rounded-xl border p-5 sm:p-6 space-y-6"
+        className="no-print lg:col-span-5 rounded-xl border p-5 sm:p-6 space-y-6"
         style={{ backgroundColor: 'var(--card)', borderColor: 'var(--border)' }}
       >
         {/* Tab Bar */}
@@ -648,7 +885,7 @@ export function LetterEditorView({
               { id: 'content', label: 'Text & KI', icon: Feather },
               { id: 'style', label: 'Papier', icon: Sparkles },
               { id: 'stamp', label: 'Marke & Siegel', icon: Stamp },
-              { id: 'stickers', label: 'Sticker & Fotos', icon: ImageIcon },
+              { id: 'stickers', label: 'Extras & Fotos', icon: ImageIcon },
               { id: 'delivery', label: 'Versand', icon: Send },
             ] as const
           ).map((item) => {
@@ -1730,6 +1967,249 @@ export function LetterEditorView({
                       </button>
                     );
                   })}
+                </div>
+              )}
+            </div>
+
+            {/* Sprachnachricht & Musik-Clip */}
+            <div
+              className="pt-5 border-t space-y-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center gap-2">
+                <Mic className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <div>
+                  <h3 className="text-sm font-semibold">Sprachnachricht oder Musik-Gruß</h3>
+                  <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                    Direkt aufnehmen (bis 2 Min.) oder MP3/M4A/OGG/WAV (max. 8 MB) beilegen
+                  </p>
+                </div>
+              </div>
+
+              {design.audioAttachment ? (
+                <div
+                  className="rounded-lg border p-3.5 space-y-3"
+                  style={{
+                    backgroundColor: 'var(--surface)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                >
+                  <div className="flex items-center gap-2">
+                    {design.audioAttachment.kind === 'music' ? (
+                      <Music className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    ) : (
+                      <Mic className="w-4 h-4 shrink-0" style={{ color: 'var(--accent)' }} />
+                    )}
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={design.audioAttachment.title}
+                      onChange={(e) =>
+                        updateDesign({
+                          audioAttachment: {
+                            ...design.audioAttachment!,
+                            title: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="Titel der Sprachnachricht / Musik"
+                      className="flex-1 px-2.5 py-1.5 rounded-md border text-xs bg-transparent"
+                      style={{ borderColor: 'var(--border)', backgroundColor: 'var(--card)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => updateDesign({ audioAttachment: null })}
+                      aria-label="Audio entfernen"
+                      className="p-1.5 rounded-md opacity-70 hover:opacity-100 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <audio
+                    controls
+                    preload="metadata"
+                    src={design.audioAttachment.url}
+                    className="w-full h-9"
+                  />
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {!isRecording ? (
+                    <button
+                      type="button"
+                      disabled={uploadingAudio}
+                      onClick={handleStartVoiceRecording}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium disabled:opacity-50 cursor-pointer"
+                      style={{
+                        backgroundColor: 'var(--accent)',
+                        color: 'var(--accent-contrast)',
+                      }}
+                    >
+                      <Mic className="w-3.5 h-3.5" />
+                      {uploadingAudio ? 'Wird gespeichert …' : 'Sprachnachricht aufnehmen'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleStopVoiceRecording}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium bg-red-600 text-white cursor-pointer"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      Aufnahme beenden ({String(Math.floor(recordingSec / 60)).padStart(2, '0')}:
+                      {String(recordingSec % 60).padStart(2, '0')})
+                    </button>
+                  )}
+
+                  <label
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer"
+                    style={{
+                      borderColor: 'var(--border-strong)',
+                      backgroundColor: 'var(--surface)',
+                      color: 'var(--ink)',
+                    }}
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    Audiodatei wählen
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/mp3,audio/mp4,audio/m4a,audio/ogg,audio/webm,audio/wav,.mp3,.m4a,.ogg,.webm,.wav"
+                      disabled={uploadingAudio || isRecording}
+                      onChange={handleAudioFileUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              )}
+
+              {audioError && (
+                <p className="text-xs text-red-600 dark:text-red-400">{audioError}</p>
+              )}
+            </div>
+
+            {/* Interaktives Rubbelfeld (Geheim-P.S.) */}
+            <div
+              className="pt-5 border-t space-y-3"
+              style={{ borderColor: 'var(--border)' }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                  <div>
+                    <h3 className="text-sm font-semibold">Geheim-P.S. zum Freirubbeln</h3>
+                    <p className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                      Versteckt eine Überraschung unter goldener Rubbelfolie im Brief
+                    </p>
+                  </div>
+                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(design.scratchSecret?.enabled)}
+                    onChange={(e) =>
+                      updateDesign({
+                        scratchSecret: {
+                          enabled: e.target.checked,
+                          label:
+                            design.scratchSecret?.label || 'Geheim-P.S. zum Freirubbeln',
+                          secretText: design.scratchSecret?.secretText || '',
+                          theme: design.scratchSecret?.theme || 'gold',
+                        },
+                      })
+                    }
+                    className="accent-[var(--accent)]"
+                  />
+                  Aktiv
+                </label>
+              </div>
+
+              {design.scratchSecret?.enabled && (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      className="block text-xs mb-1"
+                      style={{ color: 'var(--ink-muted)' }}
+                    >
+                      Überschrift über dem Rubbelfeld
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={design.scratchSecret.label}
+                      onChange={(e) =>
+                        updateDesign({
+                          scratchSecret: {
+                            ...design.scratchSecret!,
+                            label: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="z. B. Rubbel dein Geheim-P.S. frei"
+                      className="w-full px-3 py-2 rounded-lg border text-xs bg-transparent"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      className="block text-xs mb-1"
+                      style={{ color: 'var(--ink-muted)' }}
+                    >
+                      Versteckte Nachricht (wird freigerubbelt)
+                    </label>
+                    <textarea
+                      rows={3}
+                      maxLength={600}
+                      lang="de"
+                      spellCheck={true}
+                      value={design.scratchSecret.secretText}
+                      onChange={(e) =>
+                        updateDesign({
+                          scratchSecret: {
+                            ...design.scratchSecret!,
+                            secretText: e.target.value,
+                          },
+                        })
+                      }
+                      placeholder="z. B. Gutschein für ein Candle-Light-Dinner heute Abend – nur wir zwei ♥"
+                      className="w-full px-3 py-2 rounded-lg border text-xs bg-transparent leading-relaxed"
+                      style={{ borderColor: 'var(--border)' }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs" style={{ color: 'var(--ink-muted)' }}>
+                      Rubbelfolie:
+                    </span>
+                    {(
+                      [
+                        { id: 'gold', label: 'Gold' },
+                        { id: 'rose', label: 'Roségold' },
+                        { id: 'midnight', label: 'Mitternacht' },
+                      ] as const
+                    ).map((t) => {
+                      const active = (design.scratchSecret?.theme || 'gold') === t.id;
+                      return (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() =>
+                            updateDesign({
+                              scratchSecret: {
+                                ...design.scratchSecret!,
+                                theme: t.id,
+                              },
+                            })
+                          }
+                          className="px-2.5 py-1 rounded-md border text-xs cursor-pointer"
+                          style={{
+                            borderColor: active ? 'var(--accent)' : 'var(--border)',
+                            backgroundColor: active ? 'var(--surface)' : 'transparent',
+                            color: active ? 'var(--ink)' : 'var(--ink-muted)',
+                          }}
+                        >
+                          {t.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

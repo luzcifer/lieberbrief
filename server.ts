@@ -5,18 +5,21 @@ import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import {
+  AUDIO_DIR,
   DEFAULT_DESIGN,
   UPLOADS_DIR,
   consumeUserRecoveryCode,
   countRemainingRecoveryCodes,
   countUsers,
   createNotification,
+  createOccasion,
   createSession,
   createSqliteBackupSnapshot,
   createUser,
   dbAll,
   dbExec,
   dbGet,
+  deleteOccasionForUser,
   deleteSession,
   deleteSetting,
   deleteUserAccount,
@@ -37,13 +40,16 @@ import {
   hashSecret,
   initDatabase,
   isRegistrationOpen,
+  listAllOccasionsRaw,
   listAuditLogs,
   listLettersForUser,
   listNotificationsForUser,
+  listOccasionsForUser,
   listUsers,
   mapLetterRow,
   mapPhotoRow,
   mapUserRow,
+  markOccasionReminded,
   parseDesign,
   probeMariaDbHealth,
   pruneExpiredSessions,
@@ -63,8 +69,10 @@ import {
   type RawUserRow,
 } from './server/db.ts';
 import { checkLetterSpelling, generateLovePoem } from './server/gemini.ts';
+import { getLocalLlmStatus, stopLocalLlm } from './server/localLlm.ts';
 import {
   buildLetterEmailHtml,
+  buildOccasionReminderEmailHtml,
   buildOpenNotificationEmailHtml,
   buildPartnerReplyEmailHtml,
   buildPasswordResetEmailHtml,
@@ -115,7 +123,7 @@ app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
   if (isProd) {
@@ -127,6 +135,7 @@ app.use((_req, res, next) => {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' data: https://fonts.gstatic.com",
         "img-src 'self' data: blob:",
+        "media-src 'self' data: blob:",
         "connect-src 'self'",
         "frame-ancestors 'none'",
         "base-uri 'self'",
@@ -259,10 +268,71 @@ async function create2faSetupPayload(user: RawUserRow): Promise<TwoFactorSetupPa
   };
 }
 
+const SESSION_COOKIE_NAME = 'liebespost_session';
+const SESSION_COOKIE_MAX_AGE = 7 * 24 * 60 * 60;
+
+function isHttpsRequest(req: Request): boolean {
+  const forwarded = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return req.secure || forwarded === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    `Max-Age=${SESSION_COOKIE_MAX_AGE}`,
+    'SameSite=Lax',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(req: Request, res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'HttpOnly',
+    'Path=/',
+    'Max-Age=0',
+    'SameSite=Lax',
+  ];
+  if (isHttpsRequest(req)) {
+    parts.push('Secure');
+  }
+  res.append('Set-Cookie', parts.join('; '));
+}
+
+function extractSessionCookie(req: Request): string | undefined {
+  const raw = req.headers.cookie;
+  if (!raw) return undefined;
+  for (const segment of raw.split(';')) {
+    const idx = segment.indexOf('=');
+    if (idx === -1) continue;
+    const key = segment.slice(0, idx).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      try {
+        const val = decodeURIComponent(segment.slice(idx + 1).trim());
+        return val || undefined;
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
 function extractBearerToken(req: Request): string | undefined {
   const auth = req.headers.authorization;
-  if (!auth || !auth.startsWith('Bearer ')) return undefined;
-  return auth.slice('Bearer '.length).trim() || undefined;
+  if (auth && auth.startsWith('Bearer ')) {
+    const bearer = auth.slice('Bearer '.length).trim();
+    if (bearer) return bearer;
+  }
+  return extractSessionCookie(req);
 }
 
 async function requireAuth(
@@ -418,6 +488,44 @@ function sanitizeDesign(input: unknown): LetterDesign {
       ? raw.closingText.trim().slice(0, 120)
       : DEFAULT_DESIGN.closingText;
 
+  let audioAttachment: LetterDesign['audioAttachment'] = null;
+  if (raw.audioAttachment && typeof raw.audioAttachment === 'object') {
+    const rawAudio = raw.audioAttachment;
+    const url = sanitizeString(rawAudio.url, 200);
+    if (/^\/api\/audio\/[a-zA-Z0-9_-]+\.(webm|mp3|m4a|ogg|wav)$/.test(url)) {
+      const durationRaw = Number(rawAudio.durationSec);
+      audioAttachment = {
+        id: sanitizeString(rawAudio.id, 80) || crypto.randomUUID(),
+        url,
+        title: sanitizeString(rawAudio.title, 100) || 'Sprachnachricht',
+        kind: rawAudio.kind === 'music' ? 'music' : 'voice',
+        mimeType: sanitizeString(rawAudio.mimeType, 60) || 'audio/webm',
+        durationSec:
+          Number.isFinite(durationRaw) && durationRaw > 0
+            ? Math.min(600, Math.round(durationRaw))
+            : undefined,
+      };
+    }
+  }
+
+  let scratchSecret: LetterDesign['scratchSecret'] = null;
+  if (raw.scratchSecret && typeof raw.scratchSecret === 'object') {
+    const rawScratch = raw.scratchSecret;
+    const secretText = sanitizeString(rawScratch.secretText, 400);
+    if (rawScratch.enabled && secretText) {
+      const theme =
+        rawScratch.theme === 'rose' || rawScratch.theme === 'midnight'
+          ? rawScratch.theme
+          : 'gold';
+      scratchSecret = {
+        enabled: true,
+        label: sanitizeString(rawScratch.label, 80) || 'Geheim-P.S. zum Freirubbeln',
+        secretText,
+        theme,
+      };
+    }
+  }
+
   return {
     themeId,
     paperId: sanitizeString(raw.paperId, 60) || DEFAULT_DESIGN.paperId,
@@ -430,6 +538,8 @@ function sanitizeDesign(input: unknown): LetterDesign {
     sealInitials: sanitizeString(raw.sealInitials, 6) || DEFAULT_DESIGN.sealInitials,
     fontStyle,
     closingText,
+    audioAttachment,
+    scratchSecret,
     stickers,
     envelopeStickers,
     photoIds,
@@ -738,6 +848,7 @@ app.post('/api/auth/2fa/setup-confirm', async (req, res) => {
     const refreshed = (await getUserById(user.id))!;
     const recoveryCodes = await issueAndEmailRecoveryCodes(refreshed, getBaseUrl(req));
     const token = await createSession(refreshed.id);
+    setSessionCookie(req, res, token);
     res.json({ token, user: mapUserRow(refreshed), recoveryCodes });
   } catch (err) {
     console.error('2FA-Setup-Bestätigung fehlgeschlagen:', err);
@@ -877,6 +988,7 @@ app.post('/api/auth/2fa/verify', async (req, res) => {
       ip: req.ip || '',
     });
     const remainingRecoveryCodes = await countRemainingRecoveryCodes(user.id);
+    setSessionCookie(req, res, token);
     res.json({
       token,
       user: mapUserRow(user),
@@ -925,14 +1037,16 @@ app.post('/api/auth/logout', async (req, res) => {
   try {
     const token = extractBearerToken(req);
     if (token) await deleteSession(token);
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   } catch {
+    clearSessionCookie(req, res);
     res.json({ ok: true });
   }
 });
 
 // ============================================================================
-// Uploads Serving (Confined to UPLOADS_DIR)
+// Uploads & Audio Serving (Confined to UPLOADS_DIR / AUDIO_DIR)
 // ============================================================================
 
 app.get('/api/uploads/:filename', (req, res) => {
@@ -953,6 +1067,112 @@ app.get('/api/uploads/:filename', (req, res) => {
   res.setHeader('Cache-Control', 'private, max-age=86400');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.sendFile(resolvedPath);
+});
+
+const AUDIO_EXT_TO_MIME: Record<string, string> = {
+  webm: 'audio/webm',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  ogg: 'audio/ogg',
+  wav: 'audio/wav',
+};
+
+app.get('/api/audio/:filename', (req, res) => {
+  const rawName = req.params.filename;
+  const match = rawName.match(/^[a-zA-Z0-9_-]+\.(webm|mp3|m4a|ogg|wav)$/);
+  if (!match) {
+    res.status(400).json({ error: 'Ungültiger Audio-Dateiname.' });
+    return;
+  }
+  const resolvedPath = path.resolve(AUDIO_DIR, rawName);
+  if (!resolvedPath.startsWith(AUDIO_DIR + path.sep)) {
+    res.status(403).json({ error: 'Zugriff verweigert.' });
+    return;
+  }
+  if (!fs.existsSync(resolvedPath)) {
+    res.status(404).json({ error: 'Audiodatei nicht gefunden.' });
+    return;
+  }
+  res.setHeader('Content-Type', AUDIO_EXT_TO_MIME[match[1]] || 'application/octet-stream');
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.sendFile(resolvedPath);
+});
+
+app.post('/api/audio', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const dataUrl =
+      typeof req.body?.audioDataUrl === 'string' ? req.body.audioDataUrl : '';
+    const match = dataUrl.match(
+      /^data:(audio\/(?:webm|mpeg|mp3|mp4|x-m4a|m4a|ogg|wav|x-wav))(?:;[a-zA-Z0-9=.,\s-]+)?;base64,([A-Za-z0-9+/=]+)$/
+    );
+    if (!match) {
+      res.status(400).json({
+        error:
+          'Bitte lade eine gültige Sprachnachricht oder Musikdatei hoch (MP3, M4A, WebM, OGG oder WAV).',
+      });
+      return;
+    }
+
+    const rawMime = match[1].toLowerCase();
+    let ext: 'webm' | 'mp3' | 'm4a' | 'ogg' | 'wav' = 'webm';
+    let normalizedMime = 'audio/webm';
+    if (rawMime === 'audio/mpeg' || rawMime === 'audio/mp3') {
+      ext = 'mp3';
+      normalizedMime = 'audio/mpeg';
+    } else if (rawMime === 'audio/mp4' || rawMime === 'audio/m4a' || rawMime === 'audio/x-m4a') {
+      ext = 'm4a';
+      normalizedMime = 'audio/mp4';
+    } else if (rawMime === 'audio/ogg') {
+      ext = 'ogg';
+      normalizedMime = 'audio/ogg';
+    } else if (rawMime === 'audio/wav' || rawMime === 'audio/x-wav') {
+      ext = 'wav';
+      normalizedMime = 'audio/wav';
+    }
+
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length < 64 || buffer.length > 8 * 1024 * 1024) {
+      res.status(400).json({
+        error: 'Die Audiodatei darf maximal 8 MB groß sein.',
+      });
+      return;
+    }
+
+    const id = crypto.randomUUID();
+    const filename = `${id}.${ext}`;
+    const targetPath = path.resolve(AUDIO_DIR, filename);
+    if (!targetPath.startsWith(AUDIO_DIR + path.sep)) {
+      res.status(403).json({ error: 'Ungültiger Speicherpfad.' });
+      return;
+    }
+
+    fs.writeFileSync(targetPath, buffer);
+
+    const kind = req.body?.kind === 'music' ? 'music' : 'voice';
+    const title =
+      sanitizeString(req.body?.title, 100) ||
+      (kind === 'music' ? 'Unser Lied' : 'Persönliche Sprachnachricht');
+    const durationRaw = Number(req.body?.durationSec);
+    const durationSec =
+      Number.isFinite(durationRaw) && durationRaw > 0
+        ? Math.min(600, Math.round(durationRaw))
+        : undefined;
+
+    res.status(201).json({
+      audio: {
+        id,
+        url: `/api/audio/${encodeURIComponent(filename)}`,
+        title,
+        kind,
+        mimeType: normalizedMime,
+        durationSec,
+      },
+    });
+  } catch (err) {
+    console.error('Audio-Upload Fehler:', err);
+    res.status(500).json({ error: 'Audiodatei konnte nicht gespeichert werden.' });
+  }
 });
 
 // ============================================================================
@@ -1449,6 +1669,7 @@ async function buildSettingsPayload(user: RawUserRow) {
     gmailNotice: getGmailSenderNotice(),
     remainingRecoveryCodes,
     database: getDatabaseStatus(),
+    localLlm: getLocalLlmStatus(),
     smtp: {
       source: smtp.source,
       configured: smtp.configured,
@@ -1471,6 +1692,80 @@ app.get('/api/settings', requireAuth, async (req: AuthedRequest, res) => {
     console.error('Einstellungen laden Fehler:', err);
     res.status(500).json({ error: 'Einstellungen konnten nicht geladen werden.' });
   }
+});
+
+// ============================================================================
+// Protected Occasions & Anniversary Reminders (Per-User Isolated)
+// ============================================================================
+
+app.get('/api/occasions', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const occasions = await listOccasionsForUser(req.user!.id);
+    res.json({ occasions });
+  } catch (err) {
+    console.error('Anlässe laden Fehler:', err);
+    res.status(500).json({ error: 'Anlässe konnten nicht geladen werden.' });
+  }
+});
+
+app.post('/api/occasions', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const title = sanitizeString(req.body?.title, 120);
+    const personName = sanitizeString(req.body?.personName, 100);
+    const dateMmDd = sanitizeString(req.body?.dateMmDd, 10);
+    const leadDaysRaw = Number(req.body?.leadDays);
+    const leadDays = Number.isFinite(leadDaysRaw)
+      ? Math.max(0, Math.min(30, Math.round(leadDaysRaw)))
+      : 3;
+    const notes = sanitizeString(req.body?.notes, 300);
+
+    if (!title) {
+      res.status(400).json({ error: 'Bitte gib einen Namen für den Anlass ein.' });
+      return;
+    }
+    if (!/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(dateMmDd)) {
+      res.status(400).json({
+        error: 'Bitte wähle ein gültiges Datum (Monat und Tag).',
+      });
+      return;
+    }
+
+    const occasion = await createOccasion({
+      userId: req.user!.id,
+      title,
+      personName,
+      dateMmDd,
+      leadDays,
+      notes,
+    });
+    res.status(201).json({ occasion });
+  } catch (err) {
+    console.error('Anlass erstellen Fehler:', err);
+    res.status(500).json({ error: 'Anlass konnte nicht gespeichert werden.' });
+  }
+});
+
+app.delete('/api/occasions/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const deleted = await deleteOccasionForUser(String(req.params.id || ''), req.user!.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Anlass nicht gefunden.' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('Anlass löschen Fehler:', err);
+    res.status(500).json({ error: 'Anlass konnte nicht gelöscht werden.' });
+  }
+});
+
+app.post('/api/admin/llm/sleep', requireAuth, async (req: AuthedRequest, res) => {
+  if (req.user!.role !== 'admin') {
+    res.status(403).json({ error: 'Nur der Familien-Admin darf das KI-Modell steuern.' });
+    return;
+  }
+  stopLocalLlm();
+  res.json({ ok: true, localLlm: getLocalLlmStatus() });
 });
 
 // ============================================================================
@@ -2198,6 +2493,76 @@ async function processScheduledLetters(): Promise<void> {
   }
 }
 
+let lastOccasionCheckMs = 0;
+
+async function processOccasionReminders(): Promise<void> {
+  const now = new Date();
+  if (Date.now() - lastOccasionCheckMs < 15 * 60 * 1000) return;
+  lastOccasionCheckMs = Date.now();
+
+  try {
+    const occasions = await listAllOccasionsRaw();
+    const currentYear = now.getFullYear();
+    const todayMidnight = new Date(currentYear, now.getMonth(), now.getDate()).getTime();
+
+    for (const occ of occasions) {
+      if (occ.last_reminded_year === currentYear) continue;
+      const parts = occ.date_mmdd.split('-').map(Number);
+      if (parts.length !== 2 || !Number.isFinite(parts[0]) || !Number.isFinite(parts[1])) {
+        continue;
+      }
+      const [month, day] = parts;
+      const targetMidnight = new Date(currentYear, month - 1, day).getTime();
+      const daysUntil = Math.round((targetMidnight - todayMidnight) / (24 * 60 * 60 * 1000));
+      const leadDays = Math.max(0, Math.min(30, Number(occ.lead_days ?? 3)));
+
+      if (daysUntil >= 0 && daysUntil <= leadDays) {
+        const owner = occ.user_id ? await getUserById(occ.user_id) : undefined;
+        if (!owner) continue;
+
+        const dateFormatted = `${String(day).padStart(2, '0')}.${String(month).padStart(2, '0')}.${currentYear}`;
+        const whenText =
+          daysUntil === 0
+            ? 'heute'
+            : daysUntil === 1
+              ? 'morgen'
+              : `in ${daysUntil} Tagen`;
+
+        await createNotification(
+          owner.id,
+          'occasion_reminder',
+          `Anlass-Erinnerung: ${occ.title}`,
+          `${occ.title}${occ.person_name ? ` (${occ.person_name})` : ''} ist ${whenText} (${dateFormatted}). Zeit für einen Liebesbrief!`,
+          null
+        );
+
+        if (owner.email) {
+          const mailboxUrl = getBaseUrl();
+          const html = buildOccasionReminderEmailHtml({
+            displayName: owner.display_name,
+            occasionTitle: occ.title,
+            personName: occ.person_name,
+            dateFormatted,
+            daysUntil,
+            notes: occ.notes,
+            mailboxUrl,
+          });
+          await sendMail({
+            to: owner.email,
+            subject: `Liebespost-Erinnerung: ${occ.title} (${whenText})`,
+            html,
+            text: `Hallo ${owner.display_name},\n\n${occ.title} ist ${whenText} (${dateFormatted}). Öffne Liebespost: ${mailboxUrl}`,
+          });
+        }
+
+        await markOccasionReminded(occ.id, currentYear);
+      }
+    }
+  } catch (err) {
+    console.error('Fehler im Anlass-Erinnerungs-Scheduler:', err);
+  }
+}
+
 setInterval(() => {
   void processScheduledLetters();
 }, 30_000);
@@ -2205,6 +2570,7 @@ setInterval(() => {
 setInterval(() => {
   void probeMariaDbHealth();
   void runScheduledBackupIfDue();
+  void processOccasionReminders();
 }, 60_000);
 
 // ============================================================================

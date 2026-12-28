@@ -1,7 +1,8 @@
-import { Minus, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
+import { Mic, Minus, Music, Plus, RotateCcw, RotateCw, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { getBackgroundById, getPaperById } from '../data/catalog.ts';
 import type { LetterDesign, LovePhoto, PlacedSticker } from '../types.ts';
+import { ScratchOffCard } from './ScratchOffCard.tsx';
 import { StampVisual } from './StampVisual.tsx';
 import { StickerVisual } from './StickerVisual.tsx';
 import { WaxSealVisual } from './WaxSealVisual.tsx';
@@ -839,7 +840,7 @@ export function LetterCanvas({
 
   return (
     <div
-      className="relative w-full rounded-xl overflow-hidden p-6 sm:p-10 flex items-center justify-center min-h-[540px]"
+      className="print-letter-stage relative w-full rounded-xl overflow-hidden p-6 sm:p-10 flex items-center justify-center min-h-[540px]"
       style={{
         background: bg.styleBg,
       }}
@@ -852,7 +853,7 @@ export function LetterCanvas({
           src={bg.imageUrl}
           alt={bg.name}
           referrerPolicy="no-referrer"
-          className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
+          className="no-print pointer-events-none absolute inset-0 w-full h-full object-cover opacity-55"
         />
       )}
       <div
@@ -984,7 +985,7 @@ export function LetterCanvas({
             e.stopPropagation();
             if (editableStickers) onSelectSticker?.(null);
           }}
-          className="relative z-10 w-full max-w-[650px] rounded-md shadow-[0_24px_60px_rgba(12,6,6,0.36)] border px-8 sm:px-14 py-12 sm:py-16"
+          className="print-letter-sheet relative z-10 w-full max-w-[650px] rounded-md shadow-[0_24px_60px_rgba(12,6,6,0.36)] border px-8 sm:px-14 py-12 sm:py-16"
           style={{
             background: paper.textureGradient,
             color: paper.textColor,
@@ -1081,6 +1082,37 @@ export function LetterCanvas({
             </div>
           )}
 
+          {/* Optional Attached Voice Note or Music Clip */}
+          {design.audioAttachment?.url && (
+            <div
+              className="no-print relative z-10 mt-9 rounded-lg border p-4 space-y-2.5"
+              style={{
+                borderColor: `${paper.accentColor}44`,
+                backgroundColor: `${paper.accentColor}0D`,
+              }}
+            >
+              <div className="flex items-center gap-2 text-xs font-medium">
+                {design.audioAttachment.kind === 'music' ? (
+                  <Music className="w-4 h-4 shrink-0" style={{ color: paper.accentColor }} />
+                ) : (
+                  <Mic className="w-4 h-4 shrink-0" style={{ color: paper.accentColor }} />
+                )}
+                <span className="truncate">
+                  {design.audioAttachment.title ||
+                    (design.audioAttachment.kind === 'music'
+                      ? 'Musik-Gruß für dich'
+                      : 'Persönliche Sprachnachricht')}
+                </span>
+              </div>
+              <audio
+                controls
+                preload="metadata"
+                src={design.audioAttachment.url}
+                className="w-full h-10"
+              />
+            </div>
+          )}
+
           {/* Signature & miniature wax seal */}
           <div
             className="relative z-10 mt-12 pt-6 border-t flex items-end justify-between gap-4"
@@ -1104,6 +1136,17 @@ export function LetterCanvas({
               size="sm"
             />
           </div>
+
+          {/* Optional Interactive Scratch-Off Secret P.S. */}
+          {design.scratchSecret?.enabled && design.scratchSecret.secretText.trim() && (
+            <ScratchOffCard
+              label={design.scratchSecret.label || 'Geheim-P.S. zum Freirubbeln'}
+              secretText={design.scratchSecret.secretText}
+              theme={design.scratchSecret.theme || 'gold'}
+              accentColor={paper.accentColor}
+              previewMode={editableStickers}
+            />
+          )}
 
           {/* Placed Letter Stickers Overlay */}
           {renderStickerLayer()}

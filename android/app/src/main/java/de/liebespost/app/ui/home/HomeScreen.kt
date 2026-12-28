@@ -21,14 +21,22 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -36,12 +44,18 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,16 +73,31 @@ import de.liebespost.app.ui.components.LetterStatusChip
 fun HomeScreen(
     state: HomeUiState,
     onSelectTab: (HomeTab) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onMarkNotificationsRead: () -> Unit,
     onRefresh: () -> Unit,
     onOpenLetter: (LetterSummaryUi) -> Unit,
     onNewLetter: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val activeItems = when (state.selectedTab) {
+    var showNotificationsDialog by remember { mutableStateOf(false) }
+
+    val baseItems = when (state.selectedTab) {
         HomeTab.DRAFTS -> state.drafts
         HomeTab.SENT -> state.sent
         HomeTab.LOCAL -> state.localDrafts
+    }
+    val query = state.searchQuery.trim()
+    val activeItems = if (query.isBlank()) {
+        baseItems
+    } else {
+        baseItems.filter { letter ->
+            letter.title.contains(query, ignoreCase = true) ||
+                letter.recipientName.contains(query, ignoreCase = true) ||
+                letter.bodyFull.contains(query, ignoreCase = true) ||
+                letter.poem.contains(query, ignoreCase = true)
+        }
     }
 
     Scaffold(
@@ -98,7 +127,23 @@ fun HomeScreen(
                 },
                 actions = {
                     ConnectionBadge(status = state.connectionStatus)
-                    Spacer(Modifier.width(4.dp))
+                    IconButton(onClick = { showNotificationsDialog = true }) {
+                        BadgedBox(
+                            badge = {
+                                if (state.unreadNotificationCount > 0) {
+                                    Badge {
+                                        Text(state.unreadNotificationCount.coerceAtMost(99).toString())
+                                    }
+                                }
+                            },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = "Benachrichtigungen",
+                                tint = MaterialTheme.colorScheme.onBackground,
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenSettings) {
                         Icon(
                             imageVector = Icons.Filled.Settings,
@@ -164,6 +209,35 @@ fun HomeScreen(
                 )
             }
 
+            if (baseItems.isNotEmpty() || state.searchQuery.isNotBlank()) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = onSearchQueryChange,
+                    placeholder = { Text("Briefe durchsuchen …") },
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                        )
+                    },
+                    trailingIcon = {
+                        if (state.searchQuery.isNotBlank()) {
+                            IconButton(onClick = { onSearchQueryChange("") }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Suche leeren",
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(12.dp),
+                )
+            }
+
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = onRefresh,
@@ -213,6 +287,79 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showNotificationsDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationsDialog = false },
+            title = {
+                Text(
+                    text = "Benachrichtigungen",
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            },
+            text = {
+                if (state.notifications.isEmpty()) {
+                    Text(
+                        text = "Noch keine Ereignisse. Sobald dein Partner ein Siegel bricht, antwortet oder ein Jahrestag naht, erscheint es hier.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(state.notifications.take(15), key = { it.id }) { notif ->
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = notif.title,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (notif.isRead) FontWeight.Normal else FontWeight.SemiBold,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (notif.createdAtLabel.isNotBlank()) {
+                                        Text(
+                                            text = notif.createdAtLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = notif.message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                HorizontalDivider()
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (state.unreadNotificationCount > 0) {
+                    TextButton(
+                        onClick = {
+                            onMarkNotificationsRead()
+                            showNotificationsDialog = false
+                        },
+                    ) {
+                        Text("Alle gelesen")
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNotificationsDialog = false }) {
+                    Text("Schließen")
+                }
+            },
+        )
     }
 }
 
@@ -289,13 +436,45 @@ private fun LetterSummaryCard(
                     )
                 }
 
+                if (!letter.latestReplyMessage.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "${letter.latestReplyReaction ?: "♥"} Antwort von ${letter.latestReplyAuthor.orEmpty().ifBlank { "Partner" }}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "„${letter.latestReplyMessage}“",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontStyle = FontStyle.Italic,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val extras = buildList {
+                        add(letter.updatedAtLabel)
+                        if (letter.hasAudio) add("Audio")
+                        if (letter.hasScratchSecret) add("Rubbelfeld")
+                    }.filter { it.isNotBlank() }.joinToString(" · ")
                     Text(
-                        text = letter.updatedAtLabel,
+                        text = extras,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

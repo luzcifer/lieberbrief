@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.liebespost.app.data.model.LetterDesign
 import de.liebespost.app.data.model.LiebespostCatalog
+import de.liebespost.app.data.model.ScratchSecret
 import de.liebespost.app.ui.ComposeUiState
 import de.liebespost.app.ui.DefaultLetterThemes
 import de.liebespost.app.ui.LetterThemeOption
@@ -659,6 +660,141 @@ fun ComposeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                         )
+                    }
+                }
+            }
+
+            // Audio Attachment Indicator (if added on web)
+            state.design.audioAttachment?.let { audio ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (audio.kind == "music") "Musik-Gruß angehängt" else "Sprachnachricht angehängt",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = audio.title.ifBlank { "Audiodatei" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(onClick = { onDesignChange(state.design.copy(audioAttachment = null)) }) {
+                            Text("Entfernen", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+
+            // Optional Interactive Scratch-Off Secret P.S. Card
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                val scratch = state.design.scratchSecret
+                val scratchEnabled = scratch?.enabled == true
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Geheim-P.S. zum Freirubbeln",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Versteckte Nachricht unter goldener Rubbelfolie",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = scratchEnabled,
+                            onCheckedChange = { enabled ->
+                                onDesignChange(
+                                    state.design.copy(
+                                        scratchSecret = (scratch ?: ScratchSecret()).copy(enabled = enabled),
+                                    ),
+                                )
+                            },
+                        )
+                    }
+
+                    if (scratchEnabled && scratch != null) {
+                        OutlinedTextField(
+                            value = scratch.label,
+                            onValueChange = { value ->
+                                onDesignChange(
+                                    state.design.copy(scratchSecret = scratch.copy(label = value.take(100))),
+                                )
+                            },
+                            label = { Text("Überschrift über dem Rubbelfeld") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        OutlinedTextField(
+                            value = scratch.secretText,
+                            onValueChange = { value ->
+                                onDesignChange(
+                                    state.design.copy(scratchSecret = scratch.copy(secretText = value.take(600))),
+                                )
+                            },
+                            label = { Text("Geheime Nachricht") },
+                            placeholder = { Text("z. B. Gutschein für ein Candle-Light-Dinner ♥") },
+                            minLines = 2,
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf("gold" to "Gold", "rose" to "Roségold", "midnight" to "Mitternacht").forEach { (id, label) ->
+                                val selected = scratch.theme == id
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    ),
+                                    modifier = Modifier.clickable {
+                                        onDesignChange(
+                                            state.design.copy(scratchSecret = scratch.copy(theme = id)),
+                                        )
+                                    },
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
